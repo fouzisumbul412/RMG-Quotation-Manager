@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getUsersServer, createUserServer, getUserFromToken } from '@/lib/serverDb';
-import { checkPermission } from '@/lib/rbac';
+import { getUsersServer, createUserServer, getRequestActor, hasPermission } from '@/lib/serverDb';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const actor = await getRequestActor(req);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+    }
+    if (!await hasPermission(actor.role, 'users:manage')) {
+      return NextResponse.json({ success: false, error: 'Forbidden: Insufficient permissions to view users.' }, { status: 403 });
+    }
     const users = await getUsersServer();
-    // Return sanitized users without passwords
-    const sanitized = users.map(({ password, ...rest }) => rest);
-    return NextResponse.json({ success: true, data: sanitized });
+    return NextResponse.json({ success: true, data: users });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
@@ -15,10 +19,12 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const authHeader = req.headers.get('authorization') || req.cookies.get('rmg_session_token')?.value;
-    const actor = getUserFromToken(authHeader);
+    const actor = await getRequestActor(req);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+    }
 
-    if (!checkPermission(actor.role, 'users:manage')) {
+    if (!await hasPermission(actor.role, 'users:manage')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Insufficient permissions to create users.' },
         { status: 403 }

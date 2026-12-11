@@ -1,27 +1,24 @@
 /**
- * Client-side API service providing unified access to Next.js API route handlers (/api/*).
- * Gracefully synchronizes with localStorage and handles offline/local modes.
+ * Typed client service for the authenticated Next.js API routes.
  */
 
 import { Product, Customer, Quotation, User, RoleDefinition, AuditLog, CompanySettings, RoleKey, PermissionKey } from './types';
 
 async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('rmg_current_user_id_v3') : null;
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options?.headers as Record<string, string>),
-  };
-  if (token) {
-    headers['Authorization'] = `Bearer ${btoa(JSON.stringify({ uid: token }))}`;
-  }
+  const headers = new Headers(options?.headers);
+  if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
 
   const res = await fetch(url, {
     ...options,
     headers,
+    credentials: 'same-origin',
   });
 
   const data = await res.json();
   if (!res.ok || !data.success) {
+    if (res.status === 401 && typeof window !== 'undefined' && window.location.pathname !== '/login') {
+      window.location.assign('/login');
+    }
     throw new Error(data.error || `API request failed with status ${res.status}`);
   }
   return data.data as T;
@@ -30,7 +27,7 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
 export const api = {
   auth: {
     async login(email: string, pass: string) {
-      return fetchJson<{ user: User; token: string }>('/api/auth/login', {
+      return fetchJson<{ user: User }>('/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email, password: pass }),
       });
@@ -79,6 +76,11 @@ export const api = {
       return fetchJson<Quotation>('/api/quotations', {
         method: 'POST',
         body: JSON.stringify(data),
+      });
+    },
+    async nextNumber() {
+      return fetchJson<{ quotationNumber: string }>('/api/quotations/next-number', {
+        method: 'POST',
       });
     },
     async update(id: string, updates: Partial<Quotation>) {

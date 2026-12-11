@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { Product } from '@/lib/types';
-import { getProductById, updateProduct } from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 
 const PACKAGING_STRUCTURE_PRESETS = [
   '12 PET + 50 NLD',
@@ -43,11 +43,13 @@ export default function EditProductPage() {
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
-    const found = getProductById(id);
-    if (found) {
+    let active = true;
+    api.products.get(id).then((found) => {
+      if (!active) return;
       setProduct(found);
       setFormData({
         name: found.name,
@@ -59,7 +61,8 @@ export default function EditProductPage() {
         gstRate: found.gstRate.toString(),
         isActive: found.isActive,
       });
-    }
+    }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Unable to load product.'); });
+    return () => { active = false; };
   }, [id]);
 
   const validate = () => {
@@ -73,12 +76,13 @@ export default function EditProductPage() {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate() || !product) return;
     setSubmitting(true);
 
-    updateProduct(product.id, {
+    try {
+    await api.products.update(product.id, {
       name: formData.name.trim(),
       code: formData.code.trim(),
       description: formData.description.trim(),
@@ -90,13 +94,17 @@ export default function EditProductPage() {
     });
 
     router.push(`/products/${product.id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to update product.');
+      setSubmitting(false);
+    }
   };
 
   if (!product) {
     return (
       <AppShell breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Products', href: '/products' }, { label: 'Edit' }]}>
         <div className="max-w-xl mx-auto py-16 text-center text-xs text-slate-500">
-          Loading product details...
+          {error || 'Loading product details...'}
         </div>
       </AppShell>
     );

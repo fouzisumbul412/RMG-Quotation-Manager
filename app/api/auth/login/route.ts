@@ -24,15 +24,15 @@ export async function POST(req: NextRequest) {
     // Set auth cookie for seamless browser sessions
     const response = NextResponse.json({
       success: true,
-      user: result.user,
-      token: result.token,
+      data: { user: result.user },
     });
 
     response.cookies.set('rmg_session_token', result.token, {
       path: '/',
-      httpOnly: false, // accessible to client for offline sync
+      httpOnly: true,
       sameSite: 'lax',
       maxAge: 60 * 60 * 24 * 7, // 7 days
+      secure: process.env.NODE_ENV === 'production',
     });
 
     return response;

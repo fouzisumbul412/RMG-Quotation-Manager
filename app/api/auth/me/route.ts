@@ -1,15 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getUserFromToken, getRolesServer } from '@/lib/serverDb';
+import { getRequestActor, getRolesServer } from '@/lib/serverDb';
 
 export async function GET(req: NextRequest) {
-  const authHeader = req.headers.get('authorization') || req.cookies.get('rmg_session_token')?.value;
-  const user = getUserFromToken(authHeader);
+  const user = await getRequestActor(req);
+  if (!user) {
+    return NextResponse.json(
+      { success: false, error: 'Authentication required.' },
+      { status: 401 }
+    );
+  }
   const roles = await getRolesServer();
   const currentRole = roles.find((r) => r.key === user.role);
 
   return NextResponse.json({
     success: true,
-    user,
-    permissions: currentRole?.permissions || {},
+    data: {
+      user,
+      permissions: currentRole?.permissions || {},
+    },
   });
 }

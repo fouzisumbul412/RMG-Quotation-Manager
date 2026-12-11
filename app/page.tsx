@@ -20,17 +20,39 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { Product, Quotation, Customer, AuditLog } from '@/lib/types';
-import { getProducts, getQuotations, getCustomers, getAuditLogs } from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 import { calculateQuotationSummary, formatINR } from '@/lib/calculations';
 import { getRoleBadgeStyle } from '@/lib/rbac';
 import { Shield, History, Clock } from 'lucide-react';
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [products] = useState<Product[]>(() => getProducts());
-  const [quotations] = useState<Quotation[]>(() => getQuotations());
-  const [customers] = useState<Customer[]>(() => getCustomers());
-  const [recentLogs] = useState<AuditLog[]>(() => getAuditLogs().slice(0, 4));
+  const [products, setProducts] = useState<Product[]>([]);
+  const [quotations, setQuotations] = useState<Quotation[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [recentLogs, setRecentLogs] = useState<AuditLog[]>([]);
+  const [permissions, setPermissions] = useState<Record<string, boolean>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.auth.me()
+      .then(async ({ permissions }) => {
+        const [loadedProducts, loadedQuotations, loadedCustomers] = await Promise.all([
+          permissions['products:read'] ? api.products.list() : Promise.resolve([]),
+          permissions['quotations:read'] ? api.quotations.list() : Promise.resolve([]),
+          permissions['customers:read'] ? api.customers.list() : Promise.resolve([]),
+        ]);
+        setPermissions(permissions);
+        const logs = permissions['audit:read'] ? await api.auditLogs.list() : [];
+        setProducts(loadedProducts);
+        setQuotations(loadedQuotations);
+        setCustomers(loadedCustomers);
+        setRecentLogs(logs.slice(0, 4));
+      })
+      .catch((error: unknown) => {
+        setLoadError(error instanceof Error ? error.message : 'Unable to load dashboard data.');
+      });
+  }, []);
 
   const totalQuotationValue = React.useMemo(() => {
     return quotations.reduce((acc, q) => {
@@ -51,7 +73,7 @@ export default function DashboardPage() {
   return (
     <AppShell
       breadcrumbs={[{ label: 'Home' }]}
-      actions={
+      actions={permissions['quotations:create'] ? (
         <Link
           href="/quotations/new"
           className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors"
@@ -59,9 +81,14 @@ export default function DashboardPage() {
           <PlusCircle className="w-4 h-4" />
           <span>New Quotation</span>
         </Link>
-      }
+      ) : null}
     >
       <div className="max-w-6xl mx-auto space-y-8">
+        {loadError && (
+          <div role="alert" className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs">
+            {loadError}
+          </div>
+        )}
         {/* Hero Section */}
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white p-6 sm:p-8 lg:p-10 shadow-lg border border-slate-800">
           <div className="relative z-10 max-w-2xl space-y-4">
@@ -88,20 +115,20 @@ export default function DashboardPage() {
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Link
+              {permissions['quotations:create'] && <Link
                 href="/quotations/new"
                 className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors shadow-sm"
               >
                 <span>Create Price Quotation</span>
                 <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link
+              </Link>}
+              {permissions['products:read'] && <Link
                 href="/products"
                 className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-lg bg-white/10 hover:bg-white/15 text-white border border-white/10 transition-colors"
               >
                 <Package className="w-4 h-4 text-slate-300" />
                 <span>Browse Products ({products.length})</span>
-              </Link>
+              </Link>}
             </div>
           </div>
         </div>

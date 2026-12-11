@@ -19,12 +19,15 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { Product } from '@/lib/types';
-import { getProducts, deleteProduct, toggleProductStatus, canCurrentUser } from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 import { formatINR } from '@/lib/calculations';
 
 export default function ProductsPage() {
   const router = useRouter();
-  const [products, setProducts] = useState<Product[]>(() => getProducts());
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [permissions, setPermissions] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const [gstFilter, setGstFilter] = useState<string>('ALL');
@@ -33,43 +36,52 @@ export default function ProductsPage() {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  const canCreate = canCurrentUser('products:create');
-  const canEdit = canCurrentUser('products:update');
-  const canDelete = canCurrentUser('products:delete');
+  const canCreate = !!permissions['products:create'];
+  const canEdit = !!permissions['products:update'];
+  const canDelete = !!permissions['products:delete'];
 
-  const loadData = () => {
-    setProducts(getProducts());
+  const loadData = async () => {
+    try { setProducts(await api.products.list()); setError(null); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Unable to load products.'); }
+    finally { setLoading(false); }
   };
+  useEffect(() => {
+    void Promise.all([loadData(), api.auth.me().then(({ permissions: p }) => setPermissions(p))])
+      .catch((e) => setError(e instanceof Error ? e.message : 'Unable to load permissions.'));
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  const handleToggleStatus = (id: string, e: React.MouseEvent) => {
+  const handleToggleStatus = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!canEdit) {
       alert('Your role does not have permission to modify product status.');
       return;
     }
-    const updated = toggleProductStatus(id);
-    if (updated) {
-      loadData();
+    try {
+      const current = products.find((p) => p.id === id);
+      if (!current) return;
+      const updated = await api.products.update(id, { isActive: !current.isActive });
+      await loadData();
       showToast(`Product "${updated.name}" is now ${updated.isActive ? 'Active' : 'Inactive'}.`);
-    }
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to update product status.'); }
   };
 
-  const handleDelete = (id: string, name: string, e: React.MouseEvent) => {
+  const handleDelete = async (id: string, name: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!canDelete) {
       alert('Your role does not have permission to delete products.');
       return;
     }
     if (window.confirm(`Are you sure you want to delete product "${name}"? This action cannot be undone.`)) {
-      if (deleteProduct(id)) {
-        loadData();
+      try {
+        await api.products.delete(id);
+        await loadData();
         showToast(`Product "${name}" deleted.`);
-      }
+      } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete product.'); }
     }
   };
 
@@ -127,6 +139,8 @@ export default function ProductsPage() {
             href="/products/new"
             className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors"
           >
+            {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
+            {loading && <div className="mb-4 text-xs text-slate-500">Loading products...</div>}
             <Plus className="w-4 h-4" />
             <span>Add Product</span>
           </Link>

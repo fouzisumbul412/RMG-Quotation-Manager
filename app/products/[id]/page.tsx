@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { Product, Quotation } from '@/lib/types';
-import { getProductById, deleteProduct, toggleProductStatus, getQuotations } from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 import { formatINR } from '@/lib/calculations';
 
 export default function ProductDetailPage() {
@@ -29,19 +29,22 @@ export default function ProductDetailPage() {
 
   const [product, setProduct] = useState<Product | null>(null);
   const [associatedQuotations, setAssociatedQuotations] = useState<Quotation[]>([]);
+  const [loading, setLoading] = useState(true);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
-    const found = getProductById(id);
-    if (found) {
+    let active = true;
+    Promise.all([api.products.get(id), api.quotations.list()]).then(([found, allQuotations]) => {
+      if (!active) return;
       setProduct(found);
-      const allQuotations = getQuotations();
-      const matched = allQuotations.filter((q) =>
+      setAssociatedQuotations(allQuotations.filter((q) =>
         q.items.some((item) => item.productId === id || item.productName === found.name)
-      );
-      setAssociatedQuotations(matched);
-    }
+      ));
+    }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Unable to load product.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [id]);
 
   const showToast = (msg: string) => {
@@ -49,21 +52,22 @@ export default function ProductDetailPage() {
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  const handleToggleStatus = () => {
+  const handleToggleStatus = async () => {
     if (!product) return;
-    const updated = toggleProductStatus(product.id);
-    if (updated) {
+    try {
+      const updated = await api.products.update(product.id, { isActive: !product.isActive });
       setProduct(updated);
       showToast(`Product "${updated.name}" is now ${updated.isActive ? 'Active' : 'Inactive'}.`);
-    }
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to update product.'); }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!product) return;
     if (window.confirm(`Are you sure you want to delete product "${product.name}"?`)) {
-      if (deleteProduct(product.id)) {
+      try {
+        await api.products.delete(product.id);
         router.push('/products');
-      }
+      } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete product.'); }
     }
   };
 
@@ -74,8 +78,8 @@ export default function ProductDetailPage() {
           <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto text-slate-400">
             <Package className="w-6 h-6" />
           </div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">Product Not Found</h2>
-          <p className="text-xs text-slate-500">The requested product could not be located in the catalog.</p>
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">{loading ? 'Loading Product' : 'Product Not Found'}</h2>
+          <p role={error ? 'alert' : undefined} className="text-xs text-slate-500">{error || (loading ? 'Loading product details...' : 'The requested product could not be located in the catalog.')}</p>
           <Link
             href="/products"
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white"

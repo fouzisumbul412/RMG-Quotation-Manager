@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import {
   KeyRound,
@@ -21,30 +21,31 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { RoleDefinition, RoleKey, PermissionKey } from '@/lib/types';
-import {
-  getRoles,
-  updateRolePermissions,
-  getCurrentUser,
-  canCurrentUser,
-} from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 import { ALL_PERMISSIONS, DEFAULT_ROLES, getRoleBadgeStyle } from '@/lib/rbac';
 
 export default function RolesManagementPage() {
-  const currentUser = getCurrentUser();
-  const canManageRoles = currentUser.role === 'super_admin' || canCurrentUser('roles:manage');
+  const [canManageRoles, setCanManageRoles] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const [roles, setRoles] = useState<RoleDefinition[]>(() => getRoles());
-  const [dirtyPermissions, setDirtyPermissions] = useState<Record<RoleKey, Record<PermissionKey, boolean>>>(() => {
-    const initial: Record<string, Record<string, boolean>> = {};
-    for (const r of getRoles()) {
-      initial[r.key] = { ...r.permissions };
-    }
-    return initial as Record<RoleKey, Record<PermissionKey, boolean>>;
-  });
+  const [roles, setRoles] = useState<RoleDefinition[]>([]);
+  const [dirtyPermissions, setDirtyPermissions] = useState<Record<RoleKey, Record<PermissionKey, boolean>>>({} as Record<RoleKey, Record<PermissionKey, boolean>>);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [hasChanges, setHasChanges] = useState(false);
+
+  useEffect(() => {
+    Promise.all([api.roles.list(), api.auth.me()]).then(([roleList, me]) => {
+      setRoles(roleList);
+      const initial: Partial<Record<RoleKey, Record<PermissionKey, boolean>>> = {};
+      roleList.forEach((role) => { initial[role.key] = { ...role.permissions }; });
+      setDirtyPermissions(initial as Record<RoleKey, Record<PermissionKey, boolean>>);
+      setCanManageRoles(me.user.role === 'super_admin' || !!me.permissions['roles:manage']);
+    }).catch((e) => setError(e instanceof Error ? e.message : 'Unable to load role permissions.'))
+      .finally(() => setLoading(false));
+  }, []);
 
   const categories = ['ALL', 'Quotations', 'Product Catalog', 'Customers', 'Administration'];
 
@@ -83,38 +84,35 @@ export default function RolesManagementPage() {
     });
   };
 
-  const handleSaveChanges = () => {
+  const handleSaveChanges = async () => {
     if (!canManageRoles) return;
 
-    for (const r of roles) {
-      if (r.key === 'super_admin') continue;
-      const perms = dirtyPermissions[r.key];
-      if (perms) {
-        updateRolePermissions(r.key, perms);
-      }
-    }
-
-    setRoles(getRoles());
-    setHasChanges(false);
-    showToast('Role permissions updated successfully. Changes recorded in the Audit Trail.');
+    try {
+      await Promise.all(roles.filter((r) => r.key !== 'super_admin' && dirtyPermissions[r.key])
+        .map((r) => api.roles.update(r.key, dirtyPermissions[r.key])));
+      const updatedRoles = await api.roles.list();
+      setRoles(updatedRoles);
+      setHasChanges(false);
+      showToast('Role permissions updated successfully. Changes recorded in the Audit Trail.');
+      setError(null);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to update role permissions.'); }
   };
 
-  const handleResetDefaults = () => {
+  const handleResetDefaults = async () => {
     if (!canManageRoles) return;
     if (window.confirm('Reset all role permissions to factory standard configurations?')) {
-      for (const r of DEFAULT_ROLES) {
-        if (r.key !== 'super_admin') {
-          updateRolePermissions(r.key, r.permissions);
-        }
-      }
-      setRoles(getRoles());
-      const resetDirty: Record<string, Record<string, boolean>> = {};
-      for (const r of getRoles()) {
-        resetDirty[r.key] = { ...r.permissions };
-      }
-      setDirtyPermissions(resetDirty as any);
-      setHasChanges(false);
-      showToast('Permissions reset to defaults.');
+      try {
+        await Promise.all(DEFAULT_ROLES.filter((r) => r.key !== 'super_admin')
+          .map((r) => api.roles.update(r.key, r.permissions)));
+        const roleList = await api.roles.list();
+        setRoles(roleList);
+        const resetDirty: Partial<Record<RoleKey, Record<PermissionKey, boolean>>> = {};
+        roleList.forEach((r) => { resetDirty[r.key] = { ...r.permissions }; });
+        setDirtyPermissions(resetDirty as Record<RoleKey, Record<PermissionKey, boolean>>);
+        setHasChanges(false);
+        showToast('Permissions reset to defaults.');
+        setError(null);
+      } catch (e) { setError(e instanceof Error ? e.message : 'Unable to reset role permissions.'); }
     }
   };
 
@@ -135,6 +133,8 @@ export default function RolesManagementPage() {
               onClick={handleSaveChanges}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors"
             >
+              {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
+              {loading && <div className="mb-4 text-xs text-slate-500">Loading role permissions...</div>}
               <Save className="w-4 h-4" />
               <span>Save Matrix Changes</span>
             </button>

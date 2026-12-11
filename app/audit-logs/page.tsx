@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import AppShell from '@/components/AppShell';
 import {
@@ -25,14 +25,16 @@ import {
   ArrowUpDown,
   Lock,
 } from 'lucide-react';
-import { getAuditLogs, clearAuditLogs, getUsers, getCurrentUser, canCurrentUser } from '@/lib/storage';
-import { AuditLog, AuditActionType, AuditEntityType } from '@/lib/types';
+import { api } from '@/lib/apiClient';
+import { AuditLog, AuditActionType, AuditEntityType, User as AppUser } from '@/lib/types';
 import { getRoleBadgeStyle } from '@/lib/rbac';
 
 export default function AuditLogsPage() {
-  const [logs, setLogs] = useState<AuditLog[]>(() => getAuditLogs());
-  const [users] = useState(() => getUsers());
-  const [currentUser] = useState(() => getCurrentUser());
+  const [logs, setLogs] = useState<AuditLog[]>([]);
+  const [users, setUsers] = useState<AppUser[]>([]);
+  const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   // Filter states
   const [searchTerm, setSearchTerm] = useState('');
@@ -41,13 +43,24 @@ export default function AuditLogsPage() {
   const [selectedUser, setSelectedUser] = useState<string>('ALL');
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
 
-  const canClearLogs = currentUser.role === 'super_admin';
+  const canClearLogs = currentUser?.role === 'super_admin';
 
-  const refreshLogs = () => {
-    setLogs(getAuditLogs());
+  const refreshLogs = async () => {
+    try { setLogs(await api.auditLogs.list()); setError(null); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Unable to load audit history.'); }
   };
+  useEffect(() => {
+    Promise.all([api.auditLogs.list(), api.users.list(), api.auth.me()])
+      .then(([auditLogs, userList, me]) => {
+        setLogs(auditLogs);
+        setUsers(userList);
+        setCurrentUser(me.user);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Unable to load audit data.'))
+      .finally(() => setLoading(false));
+  }, []);
 
-  const handleClearHistory = () => {
+  const handleClearHistory = async () => {
     if (!canClearLogs) {
       alert('Only Super Admin is authorized to clear audit history.');
       return;
@@ -57,8 +70,11 @@ export default function AuditLogsPage() {
         'Are you sure you want to clear the entire audit trail? This action cannot be reversed.'
       )
     ) {
-      clearAuditLogs();
-      setLogs([]);
+      try {
+        await api.auditLogs.clear();
+        setLogs([]);
+        setError(null);
+      } catch (e) { setError(e instanceof Error ? e.message : 'Unable to clear audit history.'); }
     }
   };
 
@@ -243,6 +259,8 @@ export default function AuditLogsPage() {
       }
     >
       <div className="space-y-6">
+        {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
+        {loading && <div className="mb-4 text-xs text-slate-500">Loading audit history...</div>}
         {/* Metric Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">

@@ -7,13 +7,125 @@
   }
 }
 
+.quotation-company-brand {
+  position: absolute;
+  z-index: 20;
+  top: 7mm;
+  right: 18mm;
+  left: 58mm;
+  display: flex;
+  height: 16mm;
+  flex-direction: column;
+  justify-content: center;
+  padding-left: 1mm;
+  background: #ffffff;
+  color: #172554;
+}
+
+.quotation-company-brand strong,
+.quotation-company-brand span {
+  display: block;
+}
+
+.quotation-company-brand strong {
+  font-family: Georgia, serif;
+  font-size: 23pt;
+  line-height: 1;
+}
+
+.quotation-company-brand span {
+  margin-top: 1mm;
+  font-size: 7pt;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.quotation-title-badge {
+  position: relative;
+  z-index: 20;
+  display: inline-flex;
+  flex: 0 0 auto;
+  min-height: 8mm;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.quotation-company-footer {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  height: 40mm;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 1.5mm;
+  box-sizing: border-box;
+  padding: 9mm 24mm 1mm 12.7mm;
+  color: #1e293b;
+}
+
+.quotation-company-footer::before {
+  position: absolute;
+  z-index: 0;
+  top: 8mm;
+  right: 18mm;
+  bottom: 0;
+  left: 11mm;
+  background: #ffffff;
+  content: '';
+}
+
+.quotation-company-footer > * {
+  position: relative;
+  z-index: 1;
+}
+
+.quotation-company-offices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3mm;
+  font-size: 6pt;
+  line-height: 1.15;
+}
+
+.quotation-company-offices strong,
+.quotation-company-offices span {
+  display: block;
+}
+
+.quotation-company-offices strong {
+  margin-bottom: 0.5mm;
+  color: #1e3a8a;
+  font-size: 6.5pt;
+  text-transform: uppercase;
+}
+
+.quotation-company-contact {
+  display: flex;
+  justify-content: center;
+  gap: 4mm;
+  border-top: 0.2mm solid #cbd5e1;
+  padding-top: 1mm;
+  font-size: 6pt;
+}
+
+.quotation-print-document {
+  display: none;
+}
+
 @media print {
   @page {
     size: A4 portrait;
     margin: 0;
   }
 
+  html,
   body {
+    width: 210mm !important;
+    margin: 0 !important;
     background: #ffffff !important;
     color: #0f172a !important;
     -webkit-print-color-adjust: exact !important;
@@ -24,23 +136,493 @@
     display: none !important;
   }
 
-  .print-only {
+  .min-h-screen {
     display: block !important;
+    min-height: 0 !important;
+    height: auto !important;
   }
 
-  .print-page {
-    width: 210mm !important;
-    min-height: 297mm !important;
-    margin: 0 auto !important;
+  main {
     padding: 0 !important;
-    box-shadow: none !important;
-    border: none !important;
-    page-break-after: always;
-    background-color: #ffffff !important;
+    overflow: visible !important;
   }
 
-  .print-break-inside-avoid {
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
+  .quotation-preview-viewport,
+  #quotation-print-sheet {
+    display: none !important;
+  }
+
+  .quotation-print-document {
+    display: block !important;
+    width: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #0f172a !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .quotation-print-page {
+    position: relative !important;
+    display: block !important;
+    box-sizing: border-box !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    max-height: 297mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    background: #ffffff !important;
+    break-after: page !important;
+    page-break-after: always !important;
+  }
+
+  .quotation-print-page-last {
+    break-after: auto !important;
+    page-break-after: auto !important;
+  }
+
+  .quotation-print-background {
+    z-index: 0 !important;
+    object-fit: fill !important;
+  }
+
+  .quotation-print-graphic-background {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background:
+      linear-gradient(90deg, #0a3770 0 70%, #b91c1c 70% 100%) top / 100% 2mm no-repeat,
+      #ffffff;
+  }
+
+  .quotation-print-brand {
+    position: absolute;
+    z-index: 2;
+    top: 7mm;
+    right: 18mm;
+    left: 58mm;
+    display: flex;
+    height: 16mm;
+    align-items: center;
+    box-sizing: border-box;
+    padding-left: 1mm;
+    background: #ffffff;
+    color: #172554;
+  }
+
+  .quotation-print-brand strong,
+  .quotation-print-brand span {
+    display: block;
+  }
+
+  .quotation-print-brand strong {
+    font-family: Georgia, serif;
+    font-size: 22pt;
+    line-height: 1;
+  }
+
+  .quotation-print-brand span {
+    margin-top: 1mm;
+    font-size: 7pt;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .quotation-print-page[data-template='GRAPHIC_BANNER'] .quotation-print-brand {
+    right: 12.7mm;
+    left: 12.7mm;
+    gap: 3mm;
+    background: transparent;
+  }
+
+  .quotation-print-logo {
+    width: 13mm;
+    height: 13mm;
+    object-fit: contain;
+  }
+
+  .quotation-print-title {
+    position: absolute;
+    z-index: 2;
+    top: 22mm;
+    right: 12.7mm;
+    display: inline-flex;
+    min-height: 8mm;
+    align-items: center;
+    box-sizing: border-box;
+    border-radius: 1mm;
+    padding: 1.5mm 4mm;
+    background: #0a3770;
+    color: #ffffff;
+    font-size: 8pt;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+
+  .quotation-print-content {
+    position: absolute;
+    z-index: 1;
+    top: 49mm;
+    right: 12.7mm;
+    bottom: 42mm;
+    left: 12.7mm;
+    display: flex;
+    flex-direction: column;
+    gap: 2.2mm;
+    overflow: hidden;
+    font-size: 7.5pt;
+    line-height: 1.2;
+  }
+
+  .quotation-print-customer {
+    display: flex;
+    flex: 0 0 auto;
+    justify-content: space-between;
+    gap: 5mm;
+    min-height: 22mm;
+    border-bottom: 0.25mm solid #cbd5e1;
+    padding-bottom: 2mm;
+  }
+
+  .quotation-print-customer > div:first-child {
+    display: flex;
+    max-width: 105mm;
+    flex-direction: column;
+    gap: 0.7mm;
+  }
+
+  .quotation-print-to {
+    color: #64748b;
+    font-weight: 700;
+  }
+
+  .quotation-print-customer-name {
+    color: #172554;
+    font-size: 11pt;
+  }
+
+  .quotation-print-reference {
+    display: flex;
+    width: 62mm;
+    flex: 0 0 62mm;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1.5mm;
+    border-radius: 1.5mm;
+    padding: 2.5mm;
+    background: #0a3770;
+    color: #ffffff;
+  }
+
+  .quotation-print-reference div {
+    display: flex;
+    justify-content: space-between;
+    gap: 2mm;
+  }
+
+  .quotation-print-reference span {
+    color: #bfdbfe;
+  }
+
+  .quotation-print-intro {
+    flex: 0 0 auto;
+    padding-bottom: 0.5mm;
+  }
+
+  .quotation-print-intro p {
+    margin: 1mm 0 0;
+    color: #334155;
+  }
+
+  .quotation-print-continuation {
+    display: flex;
+    flex: 0 0 auto;
+    justify-content: space-between;
+    gap: 3mm;
+    border-bottom: 0.25mm solid #cbd5e1;
+    padding: 0 0 2mm;
+    color: #334155;
+  }
+
+  .quotation-print-continuation strong {
+    color: #172554;
+  }
+
+  .quotation-print-table {
+    width: 100%;
+    flex: 0 0 auto;
+    border: 0.25mm solid #94a3b8;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 7pt;
+    line-height: 1.15;
+  }
+
+  .quotation-print-table thead {
+    display: table-header-group;
+  }
+
+  .quotation-print-table th {
+    border: 0.2mm solid #0a3770;
+    padding: 1.6mm 0.8mm;
+    background: #0a3770 !important;
+    color: #ffffff !important;
+    font-size: 6.8pt;
+    font-weight: 700;
+    text-align: left;
+  }
+
+  .quotation-print-table td {
+    border: 0.2mm solid #cbd5e1;
+    padding: 1.5mm 0.8mm;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  .quotation-print-table tbody tr:nth-child(even) {
+    background: #f1f5f9 !important;
+  }
+
+  .quotation-print-table tbody tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .quotation-print-number {
+    text-align: center;
+    color: #475569;
+    font-weight: 700;
+  }
+
+  .quotation-print-product strong,
+  .quotation-print-product small {
+    display: block;
+  }
+
+  .quotation-print-product strong {
+    color: #0f172a;
+  }
+
+  .quotation-print-product small {
+    margin-top: 0.7mm;
+    color: #64748b;
+    font-family: monospace;
+    font-size: 6pt;
+  }
+
+  .quotation-print-structure {
+    font-family: monospace;
+    font-size: 6.5pt;
+  }
+
+  .quotation-print-numeric {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .quotation-print-total {
+    color: #0f172a;
+    font-weight: 700;
+  }
+
+  .quotation-print-discount {
+    color: #047857;
+  }
+
+  .quotation-print-closing-grid {
+    display: grid;
+    flex: 0 0 auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 3mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .quotation-print-terms,
+  .quotation-print-summary {
+    min-width: 0;
+    border: 0.25mm solid #cbd5e1;
+    border-radius: 1.2mm;
+    padding: 2mm;
+  }
+
+  .quotation-print-terms {
+    background: #f8fafc;
+  }
+
+  .quotation-print-terms h2,
+  .quotation-print-summary h2 {
+    margin: 0 0 1.5mm;
+    border-bottom: 0.25mm solid #cbd5e1;
+    padding-bottom: 1mm;
+    color: #0a3770;
+    font-size: 7.5pt;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+
+  .quotation-print-terms dl,
+  .quotation-print-summary dl {
+    display: flex;
+    flex-direction: column;
+    gap: 1mm;
+    margin: 0;
+  }
+
+  .quotation-print-terms dl > div,
+  .quotation-print-summary dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 2mm;
+  }
+
+  .quotation-print-terms dt,
+  .quotation-print-summary dt,
+  .quotation-print-terms dd,
+  .quotation-print-summary dd {
+    margin: 0;
+  }
+
+  .quotation-print-terms dt {
+    flex: 0 0 43%;
+    font-weight: 700;
+  }
+
+  .quotation-print-terms dd {
+    text-align: right;
+  }
+
+  .quotation-print-terms > p {
+    margin: 1.5mm 0 0;
+    border-top: 0.2mm solid #cbd5e1;
+    padding-top: 1mm;
+    color: #475569;
+    font-style: italic;
+  }
+
+  .quotation-print-summary dd {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .quotation-print-summary .quotation-print-final-total {
+    border-top: 0.5mm solid #0f172a;
+    padding-top: 1mm;
+    color: #0a3770;
+    font-size: 8pt;
+    font-weight: 700;
+  }
+
+  .quotation-print-amount-words {
+    margin: 1.5mm 0 0;
+    color: #475569;
+    font-size: 6.5pt;
+    font-style: italic;
+  }
+
+  .quotation-print-signoff {
+    flex: 0 0 auto;
+    padding-top: 1mm;
+    color: #334155;
+    font-size: 7pt;
+  }
+
+  .quotation-print-signoff p {
+    margin: 0 0 1.5mm;
+  }
+
+  .quotation-print-signoff > span,
+  .quotation-print-signoff > strong,
+  .quotation-print-signoff > small {
+    display: block;
+  }
+
+  .quotation-print-signoff > strong {
+    margin-top: 1mm;
+    color: #0a3770;
+    font-size: 9pt;
+  }
+
+  .quotation-print-signoff > small {
+    margin-top: 0.5mm;
+    color: #64748b;
+  }
+
+  .quotation-print-footer {
+    position: absolute;
+    z-index: 2;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    height: 40mm;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 1.5mm;
+    box-sizing: border-box;
+    padding: 9mm 24mm 1mm 12.7mm;
+    color: #1e293b;
+    font-size: 6pt;
+  }
+
+  .quotation-print-footer::before {
+    position: absolute;
+    z-index: 0;
+    top: 8mm;
+    right: 18mm;
+    bottom: 0;
+    left: 11mm;
+    background: #ffffff;
+    content: '';
+  }
+
+  .quotation-print-offices,
+  .quotation-print-contact {
+    position: relative;
+    z-index: 1;
+  }
+
+  .quotation-print-offices {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3mm;
+    line-height: 1.15;
+  }
+
+  .quotation-print-offices strong,
+  .quotation-print-offices span {
+    display: block;
+  }
+
+  .quotation-print-offices strong {
+    margin-bottom: 0.5mm;
+    color: #1e3a8a;
+    font-size: 6.5pt;
+    text-transform: uppercase;
+  }
+
+  .quotation-print-contact {
+    display: flex;
+    justify-content: center;
+    gap: 4mm;
+    border-top: 0.2mm solid #cbd5e1;
+    padding-top: 1mm;
+    white-space: nowrap;
+  }
+
+  .quotation-print-page[data-template='GRAPHIC_BANNER'] .quotation-print-footer::before {
+    right: 12.7mm;
+    left: 12.7mm;
+  }
+
+  .quotation-print-page[data-template='GRAPHIC_BANNER'] .quotation-print-footer {
+    padding-right: 14mm;
+    padding-left: 14mm;
   }
 }

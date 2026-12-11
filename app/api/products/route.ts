@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getProductsServer, createProductServer, getUserFromToken } from '@/lib/serverDb';
-import { checkPermission } from '@/lib/rbac';
+import { getProductsServer, createProductServer, getRequestActor, hasPermission } from '@/lib/serverDb';
 
 export async function GET(req: NextRequest) {
   try {
+    const actor = await getRequestActor(req);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+    }
+    if (!await hasPermission(actor.role, 'products:read')) {
+      return NextResponse.json({ success: false, error: 'Forbidden: Insufficient permissions to view products.' }, { status: 403 });
+    }
     const products = await getProductsServer();
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('q')?.toLowerCase();
@@ -26,10 +32,12 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const authHeader = req.headers.get('authorization') || req.cookies.get('rmg_session_token')?.value;
-    const actor = getUserFromToken(authHeader);
+    const actor = await getRequestActor(req);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+    }
 
-    if (!checkPermission(actor.role, 'products:create')) {
+    if (!await hasPermission(actor.role, 'products:create')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Insufficient permissions to create products.' },
         { status: 403 }

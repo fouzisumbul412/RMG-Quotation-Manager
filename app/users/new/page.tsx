@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -12,15 +12,17 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { RoleKey } from '@/lib/types';
-import { saveUser, getRoles } from '@/lib/storage';
+import { api } from '@/lib/apiClient';
+import { RoleDefinition } from '@/lib/types';
 
 export default function NewUserPage() {
   const router = useRouter();
-  const roles = getRoles();
+  const [roles, setRoles] = useState<RoleDefinition[]>([]);
 
   const [formData, setFormData] = useState({
     name: '',
     email: '',
+    password: '',
     role: 'executive' as RoleKey,
     designation: 'Commercial Executive',
     department: 'Commercial Operations',
@@ -30,6 +32,10 @@ export default function NewUserPage() {
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api.roles.list().then(setRoles).catch((e) => setError(e instanceof Error ? e.message : 'Unable to load roles.'));
+  }, []);
 
   const validate = () => {
     const errs: { [key: string]: string } = {};
@@ -37,18 +43,23 @@ export default function NewUserPage() {
     if (!formData.email.trim() || !formData.email.includes('@')) {
       errs.email = 'Valid corporate email is required';
     }
+    if (formData.password.length < 8) {
+      errs.password = 'Password must be at least 8 characters';
+    }
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
     setSubmitting(true);
 
-    saveUser({
+    try {
+    await api.users.create({
       name: formData.name.trim(),
       email: formData.email.trim(),
+      password: formData.password,
       role: formData.role,
       designation: formData.designation.trim(),
       department: formData.department.trim(),
@@ -57,6 +68,10 @@ export default function NewUserPage() {
     });
 
     router.push('/users');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to create user.');
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -70,6 +85,7 @@ export default function NewUserPage() {
       ]}
     >
       <div className="max-w-2xl mx-auto space-y-6">
+        {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
         <div>
           <Link
             href="/users"
@@ -117,6 +133,25 @@ export default function NewUserPage() {
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
                 />
                 {errors.email && <p className="text-[11px] text-rose-500">{errors.email}</p>}
+              </div>
+
+              <div className="sm:col-span-2 space-y-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Temporary Password <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <KeyRound className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs dark:border-slate-700 dark:bg-slate-800"
+                  />
+                </div>
+                {errors.password && <p className="text-[11px] text-rose-500">{errors.password}</p>}
               </div>
 
               {/* Role Selection */}

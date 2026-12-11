@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getCustomersServer, createCustomerServer, getUserFromToken } from '@/lib/serverDb';
-import { checkPermission } from '@/lib/rbac';
+import { getCustomersServer, createCustomerServer, getRequestActor, hasPermission } from '@/lib/serverDb';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const actor = await getRequestActor(req);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+    }
+    if (!await hasPermission(actor.role, 'customers:read')) {
+      return NextResponse.json({ success: false, error: 'Forbidden: Insufficient permissions to view customers.' }, { status: 403 });
+    }
     const customers = await getCustomersServer();
     return NextResponse.json({ success: true, data: customers });
   } catch (err: any) {
@@ -13,10 +19,12 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const authHeader = req.headers.get('authorization') || req.cookies.get('rmg_session_token')?.value;
-    const actor = getUserFromToken(authHeader);
+    const actor = await getRequestActor(req);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+    }
 
-    if (!checkPermission(actor.role, 'customers:create')) {
+    if (!await hasPermission(actor.role, 'customers:create')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Insufficient permissions to register customers.' },
         { status: 403 }

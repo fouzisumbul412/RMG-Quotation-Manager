@@ -15,7 +15,6 @@ import {
   Moon,
   Menu,
   X,
-  RotateCcw,
   PanelLeftClose,
   PanelLeftOpen,
   ChevronLeft,
@@ -27,8 +26,9 @@ import {
   Eye,
   LogOut,
 } from 'lucide-react';
-import { resetAllDataToDefault, getCurrentUser, logoutUser } from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 import { getRoleBadgeStyle } from '@/lib/rbac';
+import { User } from '@/lib/types';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -47,6 +47,9 @@ export default function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [userPermissions, setUserPermissions] = useState<Record<string, boolean>>({});
+  const [authError, setAuthError] = useState<string | null>(null);
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const saved = localStorage.getItem('rmg_theme');
@@ -60,9 +63,18 @@ export default function AppShell({
     return localStorage.getItem('rmg_sidebar_collapsed') === 'true';
   });
 
-  const currentUser = getCurrentUser();
-  const badgeStyle = getRoleBadgeStyle(currentUser.role);
+  const badgeStyle = currentUser ? getRoleBadgeStyle(currentUser.role) : getRoleBadgeStyle('viewer');
 
+  useEffect(() => {
+    api.auth.me()
+      .then(({ user, permissions }) => {
+        setCurrentUser(user);
+        setUserPermissions(permissions);
+      })
+      .catch((error: unknown) => {
+        setAuthError(error instanceof Error ? error.message : 'Unable to load the signed-in user.');
+      });
+  }, []);
   // Synchronize document theme class whenever isDark changes
   useEffect(() => {
     if (isDark) {
@@ -95,31 +107,26 @@ export default function AppShell({
   // Nav Items: Customers is moved immediately after Dashboard per user instruction
   const navItems = [
     { label: 'Dashboard', href: '/', icon: LayoutDashboard },
-    { label: 'Customers', href: '/customers', icon: Users },
-    { label: 'Quotations', href: '/quotations', icon: FileText },
-    { label: 'Products', href: '/products', icon: Package },
-    { label: 'Staff Users', href: '/users', icon: UserCheck },
-    { label: 'Role Matrix', href: '/roles', icon: ShieldCheck },
-    { label: 'Audit Logs', href: '/audit-logs', icon: History },
-    { label: 'Company Profile', href: '/company', icon: Building2 },
+    { label: 'Customers', href: '/customers', icon: Users, permission: 'customers:read' },
+    { label: 'Quotations', href: '/quotations', icon: FileText, permission: 'quotations:read' },
+    { label: 'Products', href: '/products', icon: Package, permission: 'products:read' },
+    { label: 'Staff Users', href: '/users', icon: UserCheck, permission: 'users:manage' },
+    { label: 'Role Matrix', href: '/roles', icon: ShieldCheck, permission: 'roles:manage' },
+    { label: 'Audit Logs', href: '/audit-logs', icon: History, permission: 'audit:read' },
+    { label: 'Company Profile', href: '/company', icon: Building2, permission: 'settings:update' },
   ];
-
-  const handleResetData = () => {
-    if (window.confirm('Reset all product catalog, quotation, and customer data to initial factory defaults?')) {
-      resetAllDataToDefault();
-      window.location.reload();
-    }
-  };
+  const visibleNavItems = navItems.filter(
+    (item) => !item.permission || userPermissions[item.permission]
+  );
 
   const handleLogout = async () => {
     if (typeof window !== 'undefined' && window.confirm('Are you sure you want to sign out of the RMG console?')) {
-      logoutUser();
       try {
-        await fetch('/api/auth/logout', { method: 'POST' });
-      } catch {
-        // ignore
+        await api.auth.logout();
+        window.location.assign('/login');
+      } catch (error) {
+        window.alert(error instanceof Error ? error.message : 'Unable to sign out.');
       }
-      window.location.href = '/login';
     }
   };
 
@@ -200,7 +207,7 @@ export default function AppShell({
         </div>
 
         {/* Quick Action Button */}
-        <div className={`p-3 border-b border-slate-100 dark:border-slate-800/80 ${isCollapsed ? 'flex justify-center' : ''}`}>
+        {userPermissions['quotations:create'] && <div className={`p-3 border-b border-slate-100 dark:border-slate-800/80 ${isCollapsed ? 'flex justify-center' : ''}`}>
           {isCollapsed ? (
             <Link
               href="/quotations/new"
@@ -218,7 +225,7 @@ export default function AppShell({
               <span>Create Quotation</span>
             </Link>
           )}
-        </div>
+        </div>}
 
         {/* Navigation Links */}
         <nav className="flex-1 px-2.5 py-4 space-y-1 overflow-y-auto">
@@ -227,7 +234,7 @@ export default function AppShell({
               Main Menu
             </div>
           )}
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const isActive =
               item.href === '/'
@@ -259,13 +266,13 @@ export default function AppShell({
           })}
 
           {/* Quick Creation Links */}
-          <div className="pt-3">
+          {(userPermissions['customers:create'] || userPermissions['products:create']) && <div className="pt-3">
             {!isCollapsed && (
               <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase px-3 py-1 tracking-wider">
                 Quick Actions
               </div>
             )}
-            <Link
+            {userPermissions['customers:create'] && <Link
               href="/customers/new"
               title={isCollapsed ? 'Add New Customer' : undefined}
               className={`flex items-center rounded-lg transition-colors ${
@@ -280,9 +287,9 @@ export default function AppShell({
             >
               <PlusCircle className={`shrink-0 text-purple-600 dark:text-purple-400 ${isCollapsed ? 'w-5 h-5' : 'w-4 h-4'}`} />
               {!isCollapsed && <span>Add Customer</span>}
-            </Link>
+            </Link>}
 
-            <Link
+            {userPermissions['products:create'] && <Link
               href="/products/new"
               title={isCollapsed ? 'Add New Product' : undefined}
               className={`flex items-center rounded-lg transition-colors ${
@@ -297,13 +304,13 @@ export default function AppShell({
             >
               <PlusCircle className={`shrink-0 text-emerald-600 dark:text-emerald-400 ${isCollapsed ? 'w-5 h-5' : 'w-4 h-4'}`} />
               {!isCollapsed && <span>Add Product</span>}
-            </Link>
-          </div>
+            </Link>}
+          </div>}
         </nav>
 
         {/* Footer controls & user */}
         <div className="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
-          {/* Theme & reset */}
+          {/* Theme */}
           <div className={`flex items-center ${isCollapsed ? 'flex-col gap-2' : 'justify-between px-2 py-1'}`}>
             <button
               onClick={toggleDarkMode}
@@ -315,13 +322,6 @@ export default function AppShell({
               {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
               {!isCollapsed && <span>{isDark ? 'Light' : 'Dark'}</span>}
             </button>
-            <button
-              onClick={handleResetData}
-              className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors p-1"
-              title="Reset Sample Data"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
           </div>
 
           {/* User profile card & logout */}
@@ -329,20 +329,20 @@ export default function AppShell({
             className={`flex items-center rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 ${
               isCollapsed ? 'justify-center p-1.5' : 'justify-between p-2'
             }`}
-            title={`${currentUser.name} (${currentUser.role})`}
+            title={currentUser ? `${currentUser.name} (${currentUser.role})` : 'Loading user profile'}
           >
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-7 h-7 rounded-full bg-slate-800 dark:bg-slate-700 text-white flex items-center justify-center font-bold text-xs shrink-0">
-                {currentUser.initials}
+                {currentUser?.initials ?? '…'}
               </div>
               {!isCollapsed && (
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                    {currentUser.name}
+                    {currentUser?.name ?? 'Loading profile'}
                   </div>
                   <div className="flex items-center gap-1 mt-0.5">
                     <span className={`text-[9px] font-semibold px-1 rounded uppercase ${badgeStyle.bg} ${badgeStyle.text}`}>
-                      {currentUser.role.replace('_', ' ')}
+                      {currentUser?.role.replace('_', ' ') ?? ''}
                     </span>
                   </div>
                 </div>
@@ -427,15 +427,15 @@ export default function AppShell({
               </button>
             </div>
             <div className="space-y-1">
-              <Link
+              {userPermissions['quotations:create'] && <Link
                 href="/quotations/new"
                 onClick={() => setMobileMenuOpen(false)}
                 className="flex items-center justify-center gap-2 w-full p-2.5 mb-3 text-xs font-semibold rounded-lg bg-blue-600 text-white"
               >
                 <PlusCircle className="w-4 h-4" />
                 <span>Create New Quotation</span>
-              </Link>
-              {navItems.map((item) => (
+              </Link>}
+              {visibleNavItems.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
@@ -446,24 +446,24 @@ export default function AppShell({
                   <span>{item.label}</span>
                 </Link>
               ))}
-              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
-                <Link
+              {(userPermissions['customers:create'] || userPermissions['products:create']) && <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
+                {userPermissions['customers:create'] && <Link
                   href="/customers/new"
                   onClick={() => setMobileMenuOpen(false)}
                   className="flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300"
                 >
                   <PlusCircle className="w-4 h-4 text-purple-600" />
                   <span>Add Customer</span>
-                </Link>
-                <Link
+                </Link>}
+                {userPermissions['products:create'] && <Link
                   href="/products/new"
                   onClick={() => setMobileMenuOpen(false)}
                   className="flex items-center gap-3 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300"
                 >
                   <PlusCircle className="w-4 h-4 text-emerald-600" />
                   <span>Add Product</span>
-                </Link>
-              </div>
+                </Link>}
+              </div>}
             </div>
           </div>
         </div>
@@ -513,15 +513,15 @@ export default function AppShell({
               {/* Authenticated User Badge */}
               <div className="hidden sm:flex items-center gap-2 py-1 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs">
                 <div className="w-6 h-6 rounded-full bg-slate-900 dark:bg-slate-700 text-white flex items-center justify-center font-bold text-[10px] shrink-0">
-                  {currentUser.initials}
+                  {currentUser?.initials ?? '…'}
                 </div>
                 <div className="text-left text-xs min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="font-bold text-slate-900 dark:text-white truncate max-w-[120px]">
-                      {currentUser.name}
+                      {currentUser?.name ?? 'Loading profile'}
                     </span>
                     <span className={`text-[9px] font-semibold px-1.5 py-0.2 rounded uppercase ${badgeStyle.bg} ${badgeStyle.text}`}>
-                      {currentUser.role.replace('_', ' ')}
+                      {currentUser?.role.replace('_', ' ') ?? ''}
                     </span>
                   </div>
                 </div>
@@ -543,12 +543,17 @@ export default function AppShell({
 
         {/* Viewport Content */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
-          {currentUser.role === 'viewer' && (
+          {authError && (
+            <div role="alert" className="mb-5 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs">
+              {authError}
+            </div>
+          )}
+          {currentUser?.role === 'viewer' && (
             <div className="mb-5 p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-center justify-between gap-3 shadow-2xs">
               <div className="flex items-center gap-2.5">
                 <Eye className="w-4 h-4 text-amber-600 shrink-0" />
                 <span>
-                  <strong>Read-Only Persona Active:</strong> You are currently simulating a Viewer session. Creating, modifying, and deleting products, quotations, and customers is locked.
+                  <strong>Read-only access:</strong> Your account can view permitted records but cannot make changes.
                 </span>
               </div>
               <span className="text-[10px] font-semibold uppercase bg-amber-200 dark:bg-amber-900 px-2 py-0.5 rounded text-amber-800 dark:text-amber-200 shrink-0">

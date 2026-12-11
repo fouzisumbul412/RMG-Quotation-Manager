@@ -1,20 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getUsersServer, updateUserServer, deleteUserServer, getUserFromToken } from '@/lib/serverDb';
-import { checkPermission } from '@/lib/rbac';
+import { getUserByIdServer, updateUserServer, deleteUserServer, getRequestActor, hasPermission } from '@/lib/serverDb';
 
 export async function GET(
   req: NextRequest,
   props: { params: Promise<{ id: string }> }
 ) {
+  const actor = await getRequestActor(req);
+  if (!actor) {
+    return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+  }
+  if (!await hasPermission(actor.role, 'users:manage')) {
+    return NextResponse.json({ success: false, error: 'Forbidden: Insufficient permissions to view users.' }, { status: 403 });
+  }
   const { id } = await props.params;
-  const users = await getUsersServer();
-  const user = users.find((u) => u.id === id);
+  const user = await getUserByIdServer(id);
 
   if (!user) {
     return NextResponse.json({ success: false, error: 'User not found.' }, { status: 404 });
   }
-  const { password, ...sanitized } = user;
-  return NextResponse.json({ success: true, data: sanitized });
+  return NextResponse.json({ success: true, data: user });
 }
 
 export async function PUT(
@@ -23,10 +27,12 @@ export async function PUT(
 ) {
   try {
     const { id } = await props.params;
-    const authHeader = req.headers.get('authorization') || req.cookies.get('rmg_session_token')?.value;
-    const actor = getUserFromToken(authHeader);
+    const actor = await getRequestActor(req);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+    }
 
-    if (!checkPermission(actor.role, 'users:manage')) {
+    if (!await hasPermission(actor.role, 'users:manage')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Insufficient permissions to edit staff users.' },
         { status: 403 }
@@ -39,8 +45,7 @@ export async function PUT(
     if (!updated) {
       return NextResponse.json({ success: false, error: 'User not found.' }, { status: 404 });
     }
-    const { password, ...sanitized } = updated;
-    return NextResponse.json({ success: true, data: sanitized });
+    return NextResponse.json({ success: true, data: updated });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
@@ -52,10 +57,12 @@ export async function DELETE(
 ) {
   try {
     const { id } = await props.params;
-    const authHeader = req.headers.get('authorization') || req.cookies.get('rmg_session_token')?.value;
-    const actor = getUserFromToken(authHeader);
+    const actor = await getRequestActor(req);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+    }
 
-    if (!checkPermission(actor.role, 'users:manage')) {
+    if (!await hasPermission(actor.role, 'users:manage')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Insufficient permissions to delete users.' },
         { status: 403 }
@@ -69,7 +76,11 @@ export async function DELETE(
         { status: 400 }
       );
     }
-    return NextResponse.json({ success: true, message: 'User deleted successfully.' });
+    return NextResponse.json({
+      success: true,
+      data: { success: true },
+      message: 'User deleted successfully.',
+    });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }

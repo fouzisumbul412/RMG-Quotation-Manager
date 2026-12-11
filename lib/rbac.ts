@@ -1,4 +1,4 @@
-import { PermissionKey, PermissionMeta, RoleDefinition, RoleKey, User, FieldDiff } from './types';
+import { PermissionKey, PermissionMeta, RoleDefinition, RoleKey, FieldDiff } from './types';
 
 export const ALL_PERMISSIONS: PermissionMeta[] = [
   // Quotations
@@ -127,13 +127,6 @@ export function buildPermissions(enabledKeys: PermissionKey[]): Record<Permissio
   return map as Record<PermissionKey, boolean>;
 }
 
-export function checkPermission(roleKey: RoleKey, permKey: PermissionKey): boolean {
-  if (roleKey === 'super_admin') return true;
-  const role = DEFAULT_ROLES.find((r) => r.key === roleKey);
-  if (!role) return false;
-  return !!role.permissions[permKey];
-}
-
 // Default initial roles with realistic permissions
 export const DEFAULT_ROLES: RoleDefinition[] = [
   {
@@ -194,85 +187,6 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
       'customers:read',
       'audit:read',
     ]),
-  },
-];
-
-// Initial pre-populated users across all roles
-export const DEFAULT_USERS: User[] = [
-  {
-    id: 'user-001',
-    name: 'Syed Shakeel',
-    email: 'shakeel@rmgflexi.com',
-    password: 'admin123',
-    role: 'super_admin',
-    designation: 'Commercial Managing Director',
-    department: 'Executive Board',
-    initials: 'SS',
-    isActive: true,
-    phone: '+91 93905 10245',
-    lastLoginIst: '10 Dec 2026, 01:15:20 PM IST',
-    createdAt: '2026-10-01T08:00:00.000Z',
-    updatedAt: '2026-12-09T08:00:00.000Z',
-  },
-  {
-    id: 'user-002',
-    name: 'Ramesh Kumar',
-    email: 'ramesh.k@rmgflexi.com',
-    password: 'admin123',
-    role: 'admin',
-    designation: 'Plant & Operations Admin',
-    department: 'Commercial Operations',
-    initials: 'RK',
-    isActive: true,
-    phone: '+91 98499 91005',
-    lastLoginIst: '09 Dec 2026, 04:30:12 PM IST',
-    createdAt: '2026-10-05T09:30:00.000Z',
-    updatedAt: '2026-12-08T11:00:00.000Z',
-  },
-  {
-    id: 'user-003',
-    name: 'Priya Sharma',
-    email: 'priya.sharma@rmgflexi.com',
-    password: 'manager123',
-    role: 'manager',
-    designation: 'Regional Sales Manager',
-    department: 'Sales & Business Development',
-    initials: 'PS',
-    isActive: true,
-    phone: '+91 98765 43210',
-    lastLoginIst: '09 Dec 2026, 05:45:00 PM IST',
-    createdAt: '2026-10-10T10:00:00.000Z',
-    updatedAt: '2026-12-07T14:20:00.000Z',
-  },
-  {
-    id: 'user-004',
-    name: 'Mohammed Faizan',
-    email: 'faizan.m@rmgflexi.com',
-    password: 'exec123',
-    role: 'executive',
-    designation: 'Pricing & Quotation Executive',
-    department: 'Commercial Pricing',
-    initials: 'MF',
-    isActive: true,
-    phone: '+91 98111 22334',
-    lastLoginIst: '09 Dec 2026, 02:10:45 PM IST',
-    createdAt: '2026-10-15T11:00:00.000Z',
-    updatedAt: '2026-12-06T16:00:00.000Z',
-  },
-  {
-    id: 'user-005',
-    name: 'Ananya Rao',
-    email: 'ananya.rao@rmgflexi.com',
-    password: 'viewer123',
-    role: 'viewer',
-    designation: 'Financial Auditor (Read Only)',
-    department: 'Internal Audit',
-    initials: 'AR',
-    isActive: true,
-    phone: '+91 97000 88990',
-    lastLoginIst: '08 Dec 2026, 11:20:10 AM IST',
-    createdAt: '2026-11-01T08:00:00.000Z',
-    updatedAt: '2026-12-05T09:00:00.000Z',
   },
 ];
 

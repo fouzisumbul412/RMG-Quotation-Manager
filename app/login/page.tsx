@@ -13,18 +13,13 @@ import {
   Sun,
   Moon,
   AlertCircle,
-  CheckCircle2,
-  Building2,
-  Sparkles,
 } from 'lucide-react';
-import { loginUser } from '@/lib/storage';
-import { DEFAULT_USERS } from '@/lib/rbac';
-import { getRoleBadgeStyle } from '@/lib/rbac';
+import { api } from '@/lib/apiClient';
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState('shakeel@rmgflexi.com');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -52,38 +47,14 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      // Authenticate via client store & backend API
-      const result = loginUser(email, password);
-
-      if (!result.success) {
-        setErrorMsg(result.error || 'Authentication failed. Please verify credentials.');
-        setLoading(false);
-        return;
-      }
-
-      // Also notify backend API
-      try {
-        await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password }),
-        });
-      } catch {
-        // Backend optional in client preview
-      }
-
-      router.push('/');
+      await api.auth.login(email, password);
+      router.replace('/');
       router.refresh();
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Login failed. Please try again.');
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Login failed. Please try again.');
+    } finally {
       setLoading(false);
     }
-  };
-
-  const handleQuickFill = (userEmail: string, userPass: string) => {
-    setEmail(userEmail);
-    setPassword(userPass);
-    setErrorMsg(null);
   };
 
   return (
@@ -171,9 +142,6 @@ export default function LoginPage() {
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Password
                 </label>
-                <span className="text-[10px] text-slate-400">
-                  Default: admin123
-                </span>
               </div>
               <div className="relative">
                 <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
@@ -206,48 +174,6 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Quick Persona Credentials for Demonstration & Review */}
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              <span className="flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>One-Click Role Presets</span>
-              </span>
-              <span className="text-[10px] text-slate-400">Click to fill</span>
-            </div>
-
-            <div className="grid grid-cols-1 gap-1.5 max-h-48 overflow-y-auto pr-1">
-              {DEFAULT_USERS.map((u) => {
-                const badge = getRoleBadgeStyle(u.role);
-                const isSelected = email === u.email;
-                return (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => handleQuickFill(u.email, u.password || 'admin123')}
-                    className={`p-2 rounded-lg text-left text-xs border transition-all flex items-center justify-between ${
-                      isSelected
-                        ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 font-medium'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-5 h-5 rounded-full bg-slate-800 text-white flex items-center justify-center font-bold text-[9px] shrink-0">
-                        {u.initials}
-                      </div>
-                      <div className="truncate">
-                        <div className="truncate font-semibold text-[11px]">{u.name}</div>
-                        <div className="text-[10px] text-slate-400 truncate">{u.email}</div>
-                      </div>
-                    </div>
-                    <span className={`text-[9px] font-semibold px-1.5 py-0.2 rounded uppercase shrink-0 ${badge.bg} ${badge.text}`}>
-                      {u.role.replace('_', ' ')}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </div>
       </main>
 

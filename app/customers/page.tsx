@@ -17,39 +17,49 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { Customer } from '@/lib/types';
-import { getCustomers, deleteCustomer, canCurrentUser } from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 
 export default function CustomersPage() {
   const router = useRouter();
-  const [customers, setCustomers] = useState<Customer[]>(() => getCustomers());
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [permissions, setPermissions] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  const canCreate = canCurrentUser('customers:create');
-  const canEdit = canCurrentUser('customers:update');
-  const canDelete = canCurrentUser('customers:delete');
-  const canCreateQuote = canCurrentUser('quotations:create');
+  const canCreate = !!permissions['customers:create'];
+  const canEdit = !!permissions['customers:update'];
+  const canDelete = !!permissions['customers:delete'];
+  const canCreateQuote = !!permissions['quotations:create'];
 
-  const loadData = () => {
-    setCustomers(getCustomers());
+  const loadData = async () => {
+    try { setCustomers(await api.customers.list()); setError(null); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Unable to load customers.'); }
+    finally { setLoading(false); }
   };
+  useEffect(() => {
+    void Promise.all([loadData(), api.auth.me().then(({ permissions: p }) => setPermissions(p))])
+      .catch((e) => setError(e instanceof Error ? e.message : 'Unable to load permissions.'));
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  const handleDelete = (id: string, name: string, e: React.MouseEvent) => {
+  const handleDelete = async (id: string, name: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!canDelete) {
       alert('Your role does not have permission to delete customers.');
       return;
     }
     if (window.confirm(`Delete customer "${name}"?`)) {
-      if (deleteCustomer(id)) {
-        loadData();
+      try {
+        await api.customers.delete(id);
+        await loadData();
         showToast(`Customer "${name}" deleted.`);
-      }
+      } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete customer.'); }
     }
   };
 
@@ -77,6 +87,8 @@ export default function CustomersPage() {
             href="/customers/new"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors"
           >
+            {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
+            {loading && <div className="mb-4 text-xs text-slate-500">Loading customers...</div>}
             <Plus className="w-4 h-4" />
             <span>Add Customer</span>
           </Link>

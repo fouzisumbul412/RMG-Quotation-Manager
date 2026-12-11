@@ -10,7 +10,7 @@ import {
   Building,
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
-import { saveCustomer } from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 
 export default function NewCustomerPage() {
   const router = useRouter();
@@ -30,6 +30,7 @@ export default function NewCustomerPage() {
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [submitting, setSubmitting] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   const validate = () => {
     const errs: { [key: string]: string } = {};
@@ -39,12 +40,13 @@ export default function NewCustomerPage() {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
     setSubmitting(true);
 
-    const created = saveCustomer({
+    try {
+    const created = await api.customers.create({
       companyName: formData.companyName.trim(),
       contactPerson: formData.contactPerson.trim(),
       designation: formData.designation.trim(),
@@ -58,6 +60,10 @@ export default function NewCustomerPage() {
     });
 
     router.push(`/customers/${created.id}`);
+    } catch (e) {
+      setApiError(e instanceof Error ? e.message : 'Unable to save customer.');
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -71,6 +77,7 @@ export default function NewCustomerPage() {
       ]}
     >
       <div className="max-w-3xl mx-auto space-y-6">
+        {apiError && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{apiError}</div>}
         <div>
           <Link
             href="/customers"

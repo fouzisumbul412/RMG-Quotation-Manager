@@ -13,7 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
-import { saveProduct } from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 
 // Common flexible packaging laminate structures as quick-fill suggestions
 const PACKAGING_STRUCTURE_PRESETS = [
@@ -45,6 +45,7 @@ function NewProductForm() {
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [submitting, setSubmitting] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   const validate = () => {
     const errs: { [key: string]: string } = {};
@@ -61,11 +62,12 @@ function NewProductForm() {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (action: 'catalog' | 'quotation') => {
+  const handleSubmit = async (action: 'catalog' | 'quotation') => {
     if (!validate()) return;
     setSubmitting(true);
 
-    const created = saveProduct({
+    try {
+    const created = await api.products.create({
       name: formData.name.trim(),
       code: formData.code.trim() || `RMG${Math.floor(100 + Math.random() * 900)}`,
       description: formData.description.trim(),
@@ -81,10 +83,15 @@ function NewProductForm() {
     } else {
       router.push('/products');
     }
+    } catch (e) {
+      setApiError(e instanceof Error ? e.message : 'Unable to save product.');
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
+    {apiError && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{apiError}</div>}
       {/* Return back link */}
       <div>
         <Link

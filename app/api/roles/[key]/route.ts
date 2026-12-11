@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { updateRoleServer, getUserFromToken } from '@/lib/serverDb';
-import { checkPermission } from '@/lib/rbac';
+import { updateRoleServer, getRequestActor, hasPermission } from '@/lib/serverDb';
 import { RoleKey } from '@/lib/types';
 
 export async function PUT(
@@ -9,10 +8,12 @@ export async function PUT(
 ) {
   try {
     const { key } = await props.params;
-    const authHeader = req.headers.get('authorization') || req.cookies.get('rmg_session_token')?.value;
-    const actor = getUserFromToken(authHeader);
+    const actor = await getRequestActor(req);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+    }
 
-    if (!checkPermission(actor.role, 'roles:manage')) {
+    if (!await hasPermission(actor.role, 'roles:manage')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Only Super Admin can adjust role permission matrix.' },
         { status: 403 }

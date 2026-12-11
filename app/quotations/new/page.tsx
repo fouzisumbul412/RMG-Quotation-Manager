@@ -26,12 +26,7 @@ import {
   GstMode,
   QuotationTerms,
 } from '@/lib/types';
-import {
-  getProducts,
-  getCustomers,
-  saveQuotation,
-  generateNextQuotationNumber,
-} from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 import { calculateQuotationSummary } from '@/lib/calculations';
 
 function CreateQuotationForm() {
@@ -39,16 +34,11 @@ function CreateQuotationForm() {
   const searchParams = useSearchParams();
   const preselectId = searchParams.get('preselect');
 
-  const [products] = useState<Product[]>(() => getProducts());
-  const [customers] = useState<Customer[]>(() => getCustomers());
-
-  // Initial customer
-  const defaultCustomer = useMemo(() => {
-    return customers.find((c) => c.companyName.includes('Top Anil')) || customers[0];
-  }, [customers]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
 
   // Quotation header info
-  const [quotationNumber, setQuotationNumber] = useState(() => generateNextQuotationNumber());
+  const [quotationNumber, setQuotationNumber] = useState('');
   const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [validUntil, setValidUntil] = useState(() => {
     const d = new Date();
@@ -56,50 +46,19 @@ function CreateQuotationForm() {
     return d.toISOString().split('T')[0];
   });
 
-  // Customer info initialized from defaultCustomer
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string>(() => defaultCustomer?.id || '');
-  const [customerName, setCustomerName] = useState(() => defaultCustomer?.companyName || '');
-  const [contactPerson, setContactPerson] = useState(() => defaultCustomer?.contactPerson || '');
-  const [designation, setDesignation] = useState(() => defaultCustomer?.designation || '');
-  const [customerEmail, setCustomerEmail] = useState(() => defaultCustomer?.email || '');
-  const [customerPhone, setCustomerPhone] = useState(() => defaultCustomer?.phone || '');
-  const [customerAddress, setCustomerAddress] = useState(() => {
-    if (!defaultCustomer) return '';
-    return [defaultCustomer.address, defaultCustomer.city, defaultCustomer.state, defaultCustomer.pincode]
-      .filter(Boolean)
-      .join(', ');
-  });
-  const [customerGstin, setCustomerGstin] = useState(() => defaultCustomer?.gstin || '');
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [contactPerson, setContactPerson] = useState('');
+  const [designation, setDesignation] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerAddress, setCustomerAddress] = useState('');
+  const [customerGstin, setCustomerGstin] = useState('');
 
-  // Quotation items initialized with sample item
-  const [items, setItems] = useState<QuotationItem[]>(() => {
-    const prods = getProducts();
-    const sampleProd = prods.find((p) => p.code === 'RMG001') || prods[0];
-    if (sampleProd) {
-      return [
-        {
-          id: `item-${Date.now()}-1`,
-          productId: sampleProd.id,
-          productName: sampleProd.name,
-          productCode: sampleProd.code,
-          structure: sampleProd.structure,
-          quantity: 3000,
-          unit: sampleProd.unit,
-          rate: sampleProd.defaultRate,
-          discountType: 'percentage',
-          discountValue: 0,
-          gstRate: sampleProd.gstRate,
-        },
-      ];
-    }
-    return [];
-  });
+  const [items, setItems] = useState<QuotationItem[]>([]);
 
   // Calculation parameters
-  const [gstMode, setGstMode] = useState<GstMode>(() => {
-    if (defaultCustomer?.state?.toLowerCase().includes('telangana')) return 'CGST_SGST';
-    return 'IGST';
-  });
+  const [gstMode, setGstMode] = useState<GstMode>('IGST');
   const [overallDiscountType, setOverallDiscountType] = useState<DiscountType>('percentage');
   const [overallDiscountValue, setOverallDiscountValue] = useState<number>(0);
   const [autoRoundOff, setAutoRoundOff] = useState<boolean>(true);
@@ -119,6 +78,31 @@ function CreateQuotationForm() {
   const [status, setStatus] = useState<'Draft' | 'Sent' | 'Approved'>('Sent');
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [loadingData, setLoadingData] = useState(true);
+  const [dataError, setDataError] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([api.products.list(), api.customers.list(), api.quotations.nextNumber()])
+      .then(([productList, customerList, { quotationNumber: nextQuotationNumber }]) => {
+        setProducts(productList);
+        setCustomers(customerList);
+        const nextCustomer = customerList[0];
+        setQuotationNumber(nextQuotationNumber);
+        if (nextCustomer) {
+          setSelectedCustomerId(nextCustomer.id);
+          setCustomerName(nextCustomer.companyName);
+          setContactPerson(nextCustomer.contactPerson);
+          setDesignation(nextCustomer.designation);
+          setCustomerEmail(nextCustomer.email || '');
+          setCustomerPhone(nextCustomer.phone || '');
+          setCustomerAddress([nextCustomer.address, nextCustomer.city, nextCustomer.state, nextCustomer.pincode].filter(Boolean).join(', '));
+          setCustomerGstin(nextCustomer.gstin || '');
+          setGstMode(nextCustomer.state?.toLowerCase().includes('telangana') ? 'CGST_SGST' : 'IGST');
+        }
+      })
+      .catch((e) => setDataError(e instanceof Error ? e.message : 'Unable to load quotation form data.'))
+      .finally(() => setLoadingData(false));
+  }, []);
 
   const handleSelectCustomer = (customerId: string) => {
     setSelectedCustomerId(customerId);
@@ -231,11 +215,12 @@ function CreateQuotationForm() {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (viewMode: 'details' | 'preview') => {
+  const handleSubmit = async (viewMode: 'details' | 'preview') => {
     if (!validate()) return;
     setIsSubmitting(true);
 
-    const created = saveQuotation({
+    try {
+    const created = await api.quotations.create({
       quotationNumber: quotationNumber.trim(),
       date,
       validUntil,
@@ -262,10 +247,16 @@ function CreateQuotationForm() {
     } else {
       router.push(`/quotations/${created.id}`);
     }
+    } catch (e) {
+      setDataError(e instanceof Error ? e.message : 'Unable to create quotation.');
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
+      {dataError && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{dataError}</div>}
+      {loadingData && <div className="text-xs text-slate-500">Loading products and customers...</div>}
       {/* Top Breadcrumb & Cancel Action */}
       <div className="flex items-center justify-between">
         <Link

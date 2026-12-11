@@ -17,64 +17,69 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { Quotation } from '@/lib/types';
-import {
-  getQuotations,
-  deleteQuotation,
-  saveQuotation,
-  generateNextQuotationNumber,
-  canCurrentUser,
-} from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 import { calculateQuotationSummary, formatINR } from '@/lib/calculations';
 
 export default function QuotationsPage() {
   const router = useRouter();
-  const [quotations, setQuotations] = useState<Quotation[]>(() => getQuotations());
+  const [quotations, setQuotations] = useState<Quotation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [permissions, setPermissions] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Draft' | 'Sent' | 'Approved'>('ALL');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  const canCreate = canCurrentUser('quotations:create');
-  const canEdit = canCurrentUser('quotations:update');
-  const canDelete = canCurrentUser('quotations:delete');
+  const canCreate = !!permissions['quotations:create'];
+  const canEdit = !!permissions['quotations:update'];
+  const canDelete = !!permissions['quotations:delete'];
 
-  const loadData = () => {
-    setQuotations(getQuotations());
+  const loadData = async () => {
+    try { setQuotations(await api.quotations.list()); setError(null); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Unable to load quotations.'); }
+    finally { setLoading(false); }
   };
+  useEffect(() => {
+    void Promise.all([loadData(), api.auth.me().then(({ permissions: p }) => setPermissions(p))])
+      .catch((e) => setError(e instanceof Error ? e.message : 'Unable to load permissions.'));
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  const handleDelete = (id: string, num: string, e: React.MouseEvent) => {
+  const handleDelete = async (id: string, num: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!canDelete) {
       alert('Your role does not have permission to delete quotations.');
       return;
     }
     if (window.confirm(`Delete quotation "${num}"? This action cannot be undone.`)) {
-      if (deleteQuotation(id)) {
-        loadData();
+      try {
+        await api.quotations.delete(id);
+        await loadData();
         showToast(`Quotation "${num}" deleted.`);
-      }
+      } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete quotation.'); }
     }
   };
 
-  const handleDuplicate = (q: Quotation, e: React.MouseEvent) => {
+  const handleDuplicate = async (q: Quotation, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!canCreate) {
       alert('Your role does not have permission to create or duplicate quotations.');
       return;
     }
-    const newNumber = generateNextQuotationNumber();
-    const duplicated = saveQuotation({
-      ...q,
-      quotationNumber: `${newNumber}-COPY`,
-      date: new Date().toISOString().split('T')[0],
-      status: 'Draft',
-    });
-    loadData();
-    showToast(`Quotation duplicated as ${duplicated.quotationNumber}`);
+    try {
+      const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...quotationData } = q;
+      const today = new Date();
+      const yearMonth = `${today.getFullYear().toString().slice(-2)}${String(today.getMonth() + 1).padStart(2, '0')}`;
+      const newNumber = `RMG/QT/${yearMonth}/${String(quotations.length + 1).padStart(2, '0')}`;
+      const duplicated = await api.quotations.create({ ...quotationData, quotationNumber: `${newNumber}-COPY`,
+        date: today.toISOString().split('T')[0], status: 'Draft' });
+      await loadData();
+      showToast(`Quotation duplicated as ${duplicated.quotationNumber}`);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to duplicate quotation.'); }
   };
 
   const filteredQuotations = useMemo(() => {
@@ -103,6 +108,8 @@ export default function QuotationsPage() {
             href="/quotations/new"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors"
           >
+            {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
+            {loading && <div className="mb-4 text-xs text-slate-500">Loading quotations...</div>}
             <Plus className="w-4 h-4" />
             <span>Create Quotation</span>
           </Link>

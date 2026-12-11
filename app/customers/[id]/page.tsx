@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { Customer, Quotation } from '@/lib/types';
-import { getCustomerById, deleteCustomer, getQuotations } from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 import { calculateQuotationSummary, formatINR } from '@/lib/calculations';
 
 export default function CustomerDetailPage() {
@@ -27,34 +27,39 @@ export default function CustomerDetailPage() {
 
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [quotations, setQuotations] = useState<Quotation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
-    const found = getCustomerById(id);
-    if (found) {
+    let active = true;
+    Promise.all([api.customers.get(id), api.quotations.list()]).then(([found, allQ]) => {
+      if (!active) return;
       setCustomer(found);
-      const allQ = getQuotations();
       const matched = allQ.filter(
         (q) => q.customerId === id || q.customerName.toLowerCase() === found.companyName.toLowerCase()
       );
       setQuotations(matched);
-    }
+    }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Unable to load customer.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [id]);
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!customer) return;
     if (window.confirm(`Delete customer "${customer.companyName}"?`)) {
-      if (deleteCustomer(customer.id)) {
+      try {
+        await api.customers.delete(customer.id);
         router.push('/customers');
-      }
+      } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete customer.'); }
     }
   };
 
   if (!customer) {
     return (
       <AppShell breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Customers', href: '/customers' }, { label: 'Details' }]}>
-        <div className="max-w-xl mx-auto py-16 text-center text-xs text-slate-500">
-          Loading customer...
+        <div role={error ? 'alert' : undefined} className="max-w-xl mx-auto py-16 text-center text-xs text-slate-500">
+          {error || (loading ? 'Loading customer...' : 'Customer not found.')}
         </div>
       </AppShell>
     );

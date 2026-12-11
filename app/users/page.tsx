@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -20,53 +20,64 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { User, RoleKey } from '@/lib/types';
-import {
-  getUsers,
-  deleteUser,
-  toggleUserStatus,
-  getCurrentUser,
-  setCurrentUser,
-  canCurrentUser,
-} from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 import { getRoleBadgeStyle } from '@/lib/rbac';
 
 export default function UsersPage() {
   const router = useRouter();
-  const [users, setUsers] = useState<User[]>(() => getUsers());
-  const [currentUser, setCurUser] = useState<User>(() => getCurrentUser());
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [currentUser, setCurUser] = useState<User | null>(null);
+  const [permissions, setPermissions] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  const canManageUsers = canCurrentUser('users:manage');
+  const canManageUsers = !!permissions['users:manage'];
+
+  const loadData = async () => {
+    try {
+      const [userList, me] = await Promise.all([api.users.list(), api.auth.me()]);
+      setUsers(userList);
+      setCurUser(me.user);
+      setPermissions(me.permissions);
+    } finally { setLoading(false); }
+  };
+  useEffect(() => {
+    loadData().catch((e) => setError(e instanceof Error ? e.message : 'Unable to load users.'));
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  const handleToggleStatus = (id: string, name: string) => {
+  const handleToggleStatus = async (id: string, name: string) => {
     if (!canManageUsers) {
       alert('You do not have permission to modify user accounts.');
       return;
     }
-    const updated = toggleUserStatus(id);
-    if (updated) {
-      setUsers(getUsers());
+    try {
+      const current = users.find((user) => user.id === id);
+      if (!current) return;
+      const updated = await api.users.update(id, { isActive: !current.isActive });
+      await loadData();
       showToast(`User "${updated.name}" is now ${updated.isActive ? 'Active' : 'Inactive'}.`);
-    }
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to update user status.'); }
   };
 
-  const handleDelete = (id: string, name: string) => {
+  const handleDelete = async (id: string, name: string) => {
     if (!canManageUsers) {
       alert('You do not have permission to delete user accounts.');
       return;
     }
     if (window.confirm(`Are you sure you want to delete user account "${name}"?`)) {
-      if (deleteUser(id)) {
-        setUsers(getUsers());
+      try {
+        await api.users.delete(id);
+        await loadData();
         showToast(`User account "${name}" deleted.`);
-      }
+      } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete user.'); }
     }
   };
 
@@ -113,6 +124,8 @@ export default function UsersPage() {
       }
     >
       {/* Toast */}
+      {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
+      {loading && <div className="mb-4 text-xs text-slate-500">Loading users...</div>}
       {toastMsg && (
         <div className="mb-4 p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 dark:bg-blue-950/80 dark:border-blue-900 dark:text-blue-200 text-xs flex items-center justify-between">
           <span>{toastMsg}</span>
@@ -123,7 +136,7 @@ export default function UsersPage() {
       )}
 
       {/* Permission Warning for Viewer / Restricted roles */}
-      {!canManageUsers && (
+      {currentUser && !canManageUsers && (
         <div className="mb-4 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-center gap-2">
           <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
           <span>
@@ -186,7 +199,7 @@ export default function UsersPage() {
               ) : (
                 filteredUsers.map((u) => {
                   const roleStyle = getRoleBadgeStyle(u.role);
-                  const isCurrent = u.id === currentUser.id;
+                  const isCurrent = u.id === currentUser?.id;
 
                   return (
                     <tr

@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getProductsServer, updateProductServer, deleteProductServer, getUserFromToken } from '@/lib/serverDb';
-import { checkPermission } from '@/lib/rbac';
+import { getProductsServer, updateProductServer, deleteProductServer, getRequestActor, hasPermission } from '@/lib/serverDb';
 
 export async function GET(
   req: NextRequest,
   props: { params: Promise<{ id: string }> }
 ) {
+  const actor = await getRequestActor(req);
+  if (!actor) {
+    return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+  }
+  if (!await hasPermission(actor.role, 'products:read')) {
+    return NextResponse.json({ success: false, error: 'Forbidden: Insufficient permissions to view products.' }, { status: 403 });
+  }
   const { id } = await props.params;
   const products = await getProductsServer();
   const product = products.find((p) => p.id === id);
@@ -22,10 +28,12 @@ export async function PUT(
 ) {
   try {
     const { id } = await props.params;
-    const authHeader = req.headers.get('authorization') || req.cookies.get('rmg_session_token')?.value;
-    const actor = getUserFromToken(authHeader);
+    const actor = await getRequestActor(req);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+    }
 
-    if (!checkPermission(actor.role, 'products:update')) {
+    if (!await hasPermission(actor.role, 'products:update')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Insufficient permissions to edit products.' },
         { status: 403 }
@@ -50,10 +58,12 @@ export async function DELETE(
 ) {
   try {
     const { id } = await props.params;
-    const authHeader = req.headers.get('authorization') || req.cookies.get('rmg_session_token')?.value;
-    const actor = getUserFromToken(authHeader);
+    const actor = await getRequestActor(req);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+    }
 
-    if (!checkPermission(actor.role, 'products:delete')) {
+    if (!await hasPermission(actor.role, 'products:delete')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Insufficient permissions to delete products.' },
         { status: 403 }
@@ -64,7 +74,11 @@ export async function DELETE(
     if (!ok) {
       return NextResponse.json({ success: false, error: 'Product not found.' }, { status: 404 });
     }
-    return NextResponse.json({ success: true, message: 'Product deleted successfully.' });
+    return NextResponse.json({
+      success: true,
+      data: { success: true },
+      message: 'Product deleted successfully.',
+    });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }

@@ -1,9 +1,11 @@
 /**
  * RMG Quotation Manager - Prisma Database Seeder
- * Run with: npx ts-node prisma/seed.ts or npx prisma db seed
+ * Run with: npm run db:seed
  */
 
-import { DEFAULT_ROLES, DEFAULT_USERS } from '../lib/rbac';
+import { DEFAULT_ROLES } from '../lib/rbac';
+import { prisma } from '../lib/prisma';
+import { hashPassword } from '../lib/password';
 
 export const SEED_DATA = {
   company: {
@@ -20,7 +22,6 @@ export const SEED_DATA = {
     website: 'www.rmgflexi.com',
   },
   roles: DEFAULT_ROLES,
-  users: DEFAULT_USERS,
   products: [
     {
       id: 'prod-001',
@@ -109,17 +110,68 @@ export const SEED_DATA = {
 };
 
 export async function main() {
+  const adminEmail = process.env.INITIAL_ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.INITIAL_ADMIN_PASSWORD;
+  if (!adminEmail || !adminPassword || adminPassword.length < 12) {
+    throw new Error(
+      'Set INITIAL_ADMIN_EMAIL and INITIAL_ADMIN_PASSWORD (at least 12 characters) before seeding.'
+    );
+  }
+
   console.log('Seeding RMG Flexipack database...');
-  console.log(`Roles: ${SEED_DATA.roles.length}`);
-  console.log(`Users: ${SEED_DATA.users.length}`);
-  console.log(`Products: ${SEED_DATA.products.length}`);
-  console.log(`Customers: ${SEED_DATA.customers.length}`);
-  console.log('Database seeded successfully.');
+  for (const role of SEED_DATA.roles) {
+    await prisma.role.upsert({
+      where: { key: role.key },
+      create: role,
+      update: {},
+    });
+  }
+
+  for (const product of SEED_DATA.products) {
+    await prisma.product.upsert({
+      where: { code: product.code },
+      create: product,
+      update: {},
+    });
+  }
+
+  for (const customer of SEED_DATA.customers) {
+    await prisma.customer.upsert({
+      where: { id: customer.id },
+      create: customer,
+      update: {},
+    });
+  }
+
+  await prisma.companySetting.upsert({
+    where: { id: SEED_DATA.company.id },
+    create: SEED_DATA.company,
+    update: {},
+  });
+
+  const adminName = process.env.INITIAL_ADMIN_NAME?.trim() || 'RMG Administrator';
+  const initials = adminName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  await prisma.user.upsert({
+    where: { email: adminEmail },
+    create: {
+      name: adminName,
+      email: adminEmail,
+      passwordHash: hashPassword(adminPassword),
+      role: 'super_admin',
+      designation: 'System Administrator',
+      department: 'Administration',
+      initials,
+      isActive: true,
+    },
+    update: {},
+  });
+
+  console.log('Database seed completed. Existing records were left unchanged.');
 }
 
-if (typeof require !== 'undefined' && require.main === module) {
-  main().catch((e) => {
-    console.error(e);
-    process.exit(1);
-  });
-}
+main()
+  .catch((error) => {
+    console.error('Database seed failed:', error);
+    process.exitCode = 1;
+  })
+  .finally(async () => prisma.$disconnect());

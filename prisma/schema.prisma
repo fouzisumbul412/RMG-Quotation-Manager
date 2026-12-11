@@ -1,5 +1,5 @@
 // Prisma Schema for RMG Quotation Manager
-// Supports PostgreSQL (default) and SQLite for local development.
+// PostgreSQL-backed persistent application data.
 
 datasource db {
   provider = "postgresql"
@@ -36,6 +36,8 @@ enum QuotationStatus {
   Sent
   Approved
   Rejected
+  Revised
+  Declined
 }
 
 enum AuditAction {
@@ -53,7 +55,7 @@ model User {
   id           String      @id @default(cuid())
   name         String
   email        String      @unique
-  passwordHash String      @default("$2a$10$rmgflexipackhash") // standard bcrypt hash or demo password
+  passwordHash String
   role         RoleKey     @default(executive)
   designation  String
   department   String
@@ -183,6 +185,12 @@ model QuotationItem {
   product       Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
 
   @@index([quotationId])
+}
+
+model QuotationSequence {
+  period    String   @id
+  nextValue Int      @default(1)
+  updatedAt DateTime @updatedAt
 }
 
 model AuditLog {

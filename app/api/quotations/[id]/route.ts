@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getQuotationsServer, updateQuotationServer, deleteQuotationServer, getUserFromToken } from '@/lib/serverDb';
-import { checkPermission } from '@/lib/rbac';
+import { getQuotationsServer, updateQuotationServer, deleteQuotationServer, getRequestActor, hasPermission } from '@/lib/serverDb';
 
 export async function GET(
   req: NextRequest,
   props: { params: Promise<{ id: string }> }
 ) {
+  const actor = await getRequestActor(req);
+  if (!actor) {
+    return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+  }
+  if (!await hasPermission(actor.role, 'quotations:read')) {
+    return NextResponse.json({ success: false, error: 'Forbidden: Insufficient permissions to view quotations.' }, { status: 403 });
+  }
   const { id } = await props.params;
   const quotations = await getQuotationsServer();
   const quotation = quotations.find((q) => q.id === id);
@@ -22,10 +28,12 @@ export async function PUT(
 ) {
   try {
     const { id } = await props.params;
-    const authHeader = req.headers.get('authorization') || req.cookies.get('rmg_session_token')?.value;
-    const actor = getUserFromToken(authHeader);
+    const actor = await getRequestActor(req);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+    }
 
-    if (!checkPermission(actor.role, 'quotations:update')) {
+    if (!await hasPermission(actor.role, 'quotations:update')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Insufficient permissions to edit quotations.' },
         { status: 403 }
@@ -50,10 +58,12 @@ export async function DELETE(
 ) {
   try {
     const { id } = await props.params;
-    const authHeader = req.headers.get('authorization') || req.cookies.get('rmg_session_token')?.value;
-    const actor = getUserFromToken(authHeader);
+    const actor = await getRequestActor(req);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
+    }
 
-    if (!checkPermission(actor.role, 'quotations:delete')) {
+    if (!await hasPermission(actor.role, 'quotations:delete')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Insufficient permissions to delete quotations.' },
         { status: 403 }
@@ -64,7 +74,11 @@ export async function DELETE(
     if (!ok) {
       return NextResponse.json({ success: false, error: 'Quotation not found.' }, { status: 404 });
     }
-    return NextResponse.json({ success: true, message: 'Quotation deleted successfully.' });
+    return NextResponse.json({
+      success: true,
+      data: { success: true },
+      message: 'Quotation deleted successfully.',
+    });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }

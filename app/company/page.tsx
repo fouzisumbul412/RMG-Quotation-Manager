@@ -14,27 +14,39 @@ import {
 import Image from 'next/image';
 import AppShell from '@/components/AppShell';
 import { CompanySettings } from '@/lib/types';
-import { getCompanySettings, updateCompanySettings } from '@/lib/storage';
+import { api } from '@/lib/apiClient';
+
+const EMPTY_SETTINGS: CompanySettings = {
+  companyName: '', tagline: '', registeredOffice: '', adminOffice: '', factory: '',
+  email: '', phone: '', gstin: '', pan: '', website: '',
+};
 
 export default function CompanyProfilePage() {
-  const [settings, setSettings] = useState<CompanySettings>(getCompanySettings());
+  const [settings, setSettings] = useState<CompanySettings>(EMPTY_SETTINGS);
   const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState<CompanySettings>(getCompanySettings());
+  const [formData, setFormData] = useState<CompanySettings>(EMPTY_SETTINGS);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const s = getCompanySettings();
-    setSettings(s);
-    setFormData(s);
+    api.company.get().then((s) => {
+      setSettings(s);
+      setFormData(s);
+    }).catch((e) => setError(e instanceof Error ? e.message : 'Unable to load company settings.'))
+      .finally(() => setLoading(false));
   }, []);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const updated = updateCompanySettings(formData);
-    setSettings(updated);
-    setIsEditing(false);
-    setToastMsg('Company profile and letterhead defaults updated successfully.');
-    setTimeout(() => setToastMsg(null), 3000);
+    try {
+      const updated = await api.company.update(formData);
+      setSettings(updated);
+      setIsEditing(false);
+      setError(null);
+      setToastMsg('Company profile and letterhead defaults updated successfully.');
+      setTimeout(() => setToastMsg(null), 3000);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to save company settings.'); }
   };
 
   return (
@@ -44,6 +56,8 @@ export default function CompanyProfilePage() {
       breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Company Profile' }]}
     >
       <div className="max-w-5xl mx-auto space-y-6">
+        {error && <div role="alert" className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs">{error}</div>}
+        {loading && <div className="text-xs text-slate-500">Loading company settings...</div>}
         {toastMsg && (
           <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between">
             <span>{toastMsg}</span>

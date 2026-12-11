@@ -25,12 +25,7 @@ import {
   QuotationTerms,
   Quotation,
 } from '@/lib/types';
-import {
-  getProducts,
-  getCustomers,
-  getQuotationById,
-  updateQuotation,
-} from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 import { calculateQuotationSummary } from '@/lib/calculations';
 
 function EditQuotationForm() {
@@ -74,14 +69,15 @@ function EditQuotationForm() {
   const [status, setStatus] = useState<Quotation['status']>('Sent');
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [dataError, setDataError] = useState<string | null>(null);
 
   useEffect(() => {
-    setProducts(getProducts());
-    setCustomers(getCustomers());
-
     if (!id) return;
-    const found = getQuotationById(id);
-    if (found) {
+    let active = true;
+    Promise.all([api.products.list(), api.customers.list(), api.quotations.get(id)]).then(([productList, customerList, found]) => {
+      if (!active) return;
+      setProducts(productList);
+      setCustomers(customerList);
       setExistingQuotation(found);
       setQuotationNumber(found.quotationNumber);
       setDate(found.date);
@@ -102,7 +98,8 @@ function EditQuotationForm() {
       setManualRoundOff(found.manualRoundOff || 0);
       setTerms(found.terms);
       setStatus(found.status);
-    }
+    }).catch((e) => { if (active) setDataError(e instanceof Error ? e.message : 'Unable to load quotation form data.'); });
+    return () => { active = false; };
   }, [id]);
 
   const handleSelectProduct = (product: Product) => {
@@ -175,11 +172,12 @@ function EditQuotationForm() {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (viewMode: 'details' | 'preview') => {
+  const handleSubmit = async (viewMode: 'details' | 'preview') => {
     if (!validate() || !existingQuotation) return;
     setIsSubmitting(true);
 
-    updateQuotation(existingQuotation.id, {
+    try {
+    await api.quotations.update(existingQuotation.id, {
       quotationNumber: quotationNumber.trim(),
       date,
       validUntil,
@@ -206,14 +204,19 @@ function EditQuotationForm() {
     } else {
       router.push(`/quotations/${existingQuotation.id}`);
     }
+    } catch (e) {
+      setDataError(e instanceof Error ? e.message : 'Unable to update quotation.');
+      setIsSubmitting(false);
+    }
   };
 
   if (!existingQuotation) {
-    return <div className="p-8 text-xs text-slate-500">Loading quotation...</div>;
+    return <div role={dataError ? 'alert' : undefined} className="p-8 text-xs text-slate-500">{dataError || 'Loading quotation...'}</div>;
   }
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
+      {dataError && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{dataError}</div>}
       <div className="flex items-center justify-between">
         <Link
           href={`/quotations/${existingQuotation.id}`}

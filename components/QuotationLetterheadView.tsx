@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -16,19 +16,59 @@ import {
 } from 'lucide-react';
 import { Quotation, CompanySettings } from '@/lib/types';
 import { calculateQuotationSummary, formatINR, numberToWordsINR } from '@/lib/calculations';
-import { getCompanySettings } from '@/lib/storage';
+import { api } from '@/lib/apiClient';
+import QuotationPrintDocument from '@/components/QuotationPrintDocument';
 
 interface QuotationLetterheadViewProps {
   quotation: Quotation;
   onEdit?: () => void;
+  onReady?: () => void;
 }
 
 export default function QuotationLetterheadView({
   quotation,
   onEdit,
+  onReady,
 }: QuotationLetterheadViewProps) {
-  const settings: CompanySettings = getCompanySettings();
+  const [settings, setSettings] = useState<CompanySettings | null>(null);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const readyNotified = useRef(false);
   const [styleMode, setStyleMode] = useState<'OFFICIAL_LETTERHEAD' | 'GRAPHIC_BANNER'>('OFFICIAL_LETTERHEAD');
+
+  useEffect(() => {
+    api.company.get().then(setSettings)
+      .catch((e) => setSettingsError(e instanceof Error ? e.message : 'Unable to load company settings.'));
+  }, []);
+
+  useEffect(() => {
+    if (!settings || readyNotified.current) return;
+
+    let cancelled = false;
+    const preparePrintDocument = async () => {
+      try {
+        await document.fonts.ready;
+        const images = Array.from(
+          document.querySelectorAll<HTMLImageElement>('#quotation-print-document img')
+        );
+        await Promise.all(images.map((image) => image.decode()));
+        if (!cancelled) {
+          readyNotified.current = true;
+          onReady?.();
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setSettingsError(
+            error instanceof Error ? `Unable to prepare quotation pages: ${error.message}` : 'Unable to prepare quotation pages.'
+          );
+        }
+      }
+    };
+
+    void preparePrintDocument();
+    return () => {
+      cancelled = true;
+    };
+  }, [settings, onReady]);
 
   // Compute live financial summary
   const summary = calculateQuotationSummary(
@@ -40,8 +80,21 @@ export default function QuotationLetterheadView({
     quotation.manualRoundOff
   );
 
-  const handlePrint = () => {
-    window.print();
+  const handlePrint = async () => {
+    try {
+      await document.fonts.ready;
+      const images = Array.from(
+        document.querySelectorAll<HTMLImageElement>('#quotation-print-document img')
+      );
+      await Promise.all(images.map((image) => image.decode()));
+
+      setSettingsError(null);
+      window.print();
+    } catch (error) {
+      setSettingsError(
+        error instanceof Error ? `Unable to prepare quotation for printing: ${error.message}` : 'Unable to prepare quotation for printing.'
+      );
+    }
   };
 
   // Format date display (e.g. 09 December 2026)
@@ -54,6 +107,10 @@ export default function QuotationLetterheadView({
       return quotation.date;
     }
   }, [quotation.date]);
+
+  if (!settings) {
+    return <div role={settingsError ? 'alert' : undefined} className="p-6 text-xs text-slate-500">{settingsError || 'Loading company letterhead settings...'}</div>;
+  }
 
   return (
     <div className="space-y-4">
@@ -119,33 +176,47 @@ export default function QuotationLetterheadView({
         </div>
       </div>
 
+      {settingsError && (
+        <div role="alert" className="no-print rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">
+          {settingsError}
+        </div>
+      )}
+
       {/* A4 Document Container */}
-      <div className="overflow-x-auto pb-8 flex justify-center">
+      <div className="quotation-preview-viewport overflow-x-auto pb-8 flex justify-center">
         <div
           id="quotation-print-sheet"
           className="print-page w-[210mm] min-h-[297mm] bg-white text-slate-900 shadow-xl border border-slate-200 rounded-sm relative flex flex-col justify-between"
+          data-template={styleMode}
           style={{
             boxSizing: 'border-box',
           }}
         >
           {/* Background Letterhead Image Layer */}
           {styleMode === 'OFFICIAL_LETTERHEAD' && (
-            <div
-              className="absolute inset-0 pointer-events-none z-0 bg-no-repeat bg-contain bg-center opacity-95"
-              style={{
-                backgroundImage: 'url(/assets/aistudio/rmg_letterhead_bg.png)',
-                backgroundSize: '100% 100%',
-              }}
+            <Image
+              src="/assets/aistudio/rmg_letterhead_bg.png"
+              alt=""
+              fill
+              sizes="210mm"
+              priority
+              className="quotation-screen-background absolute inset-0 pointer-events-none z-0 object-fill opacity-95"
             />
+          )}
+          {styleMode === 'OFFICIAL_LETTERHEAD' && (
+            <div className="quotation-company-brand" aria-hidden="true">
+              <strong>{settings.companyName}</strong>
+              <span>{settings.tagline}</span>
+            </div>
           )}
 
           {/* Letterhead Content Layer */}
-          <div className="relative z-10 flex-1 flex flex-col justify-between p-8 sm:p-12">
+          <div className="quotation-letterhead-content relative z-10 flex-1 flex flex-col justify-between p-8 sm:p-12">
             <div>
               {/* TOP HEADER SECTION */}
               {styleMode === 'GRAPHIC_BANNER' ? (
                 /* Executive Graphic Banner Style (from image_21af5caa.png) */
-                <div className="mb-6 space-y-4">
+                <div className="quotation-screen-header mb-6 space-y-4">
                   <div className="flex items-center justify-between pb-3 border-b-2 border-blue-600">
                     <div className="flex items-center gap-3">
                       {/* Logo Graphic extracted from PDF */}
@@ -177,11 +248,11 @@ export default function QuotationLetterheadView({
                 </div>
               ) : (
                 /* Official Letterhead Header Spacing (header elements already present on the background) */
-                <div className="h-32 sm:h-36 flex items-start justify-between">
+                <div className="quotation-screen-header h-32 sm:h-36 flex items-start justify-between">
                   {/* Invisible spacer matching the pre-printed RMG Flexipack letterhead top ribbon */}
                   <div />
                   {/* Floating Quotation Title Pill */}
-                  <div className="mt-8 bg-blue-900 text-white px-4 py-1.5 rounded text-xs font-bold uppercase tracking-wider shadow-xs">
+                  <div className="quotation-title-badge mt-8 bg-blue-900 text-white px-4 py-1.5 rounded text-xs font-bold uppercase tracking-wider shadow-xs">
                     PRICE QUOTATION
                   </div>
                 </div>
@@ -241,9 +312,9 @@ export default function QuotationLetterheadView({
               </div>
 
               {/* PRODUCTS & PRICING TABLE */}
-              <div className="border border-slate-300 rounded-lg overflow-hidden mb-6 shadow-2xs">
+              <div className="quotation-items-table border border-slate-300 rounded-lg overflow-hidden mb-6 shadow-2xs">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#0a3770] text-white font-semibold text-[11px]">
+                  <thead className="quotation-table-head bg-[#0a3770] text-white font-semibold text-[11px]">
                     <tr>
                       <th scope="col" className="px-3 py-2.5 text-center w-10">S. No.</th>
                       <th scope="col" className="px-3 py-2.5">Product</th>
@@ -309,7 +380,7 @@ export default function QuotationLetterheadView({
               </div>
 
               {/* COMMERCIAL SUMMARY & TERMS SECTION */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 mb-6">
+              <div className="print-break-inside-avoid grid grid-cols-1 sm:grid-cols-12 gap-5 mb-6">
                 {/* Terms & Conditions Box (Styled matching image_21af5caa.png) */}
                 <div className="sm:col-span-6 bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-2">
                   <div className="bg-[#0a3770] text-white px-3 py-1 rounded text-[11px] font-bold uppercase tracking-wider inline-block">
@@ -422,7 +493,7 @@ export default function QuotationLetterheadView({
               </div>
 
               {/* CLOSING SALUTATION */}
-              <div className="space-y-4 pt-2 text-xs">
+              <div className="print-break-inside-avoid space-y-4 pt-2 text-xs">
                 <p className="text-slate-700">
                   We look forward to your valuable order and a long-term business association.
                 </p>
@@ -439,7 +510,7 @@ export default function QuotationLetterheadView({
 
             {/* LETTERHEAD FOOTER (OFFICE LOCATIONS & CONTACTS) */}
             {styleMode === 'GRAPHIC_BANNER' ? (
-              <div className="mt-8 pt-4 border-t-2 border-red-600 text-[10px] text-slate-600 space-y-1">
+              <div className="quotation-screen-footer mt-8 pt-4 border-t-2 border-red-600 text-[10px] text-slate-600 space-y-1">
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                     <strong className="block text-slate-900 uppercase font-semibold">Registered Office</strong>
@@ -462,11 +533,40 @@ export default function QuotationLetterheadView({
               </div>
             ) : (
               /* Spacer for pre-printed letterhead bottom contacts */
-              <div className="h-24 sm:h-28" />
+              <div className="quotation-screen-footer h-24 sm:h-28" />
             )}
           </div>
+          {styleMode === 'OFFICIAL_LETTERHEAD' && (
+            <div className="quotation-company-footer" aria-hidden="true">
+              <div className="quotation-company-offices">
+                <div>
+                  <strong>Registered Office</strong>
+                  <span>{settings.registeredOffice}</span>
+                </div>
+                <div>
+                  <strong>Admin Office</strong>
+                  <span>{settings.adminOffice}</span>
+                </div>
+                <div>
+                  <strong>Factory</strong>
+                  <span>{settings.factory}</span>
+                </div>
+              </div>
+              <div className="quotation-company-contact">
+                <span>{settings.email}</span>
+                <span>{settings.phone}</span>
+                {settings.gstin && <span>GSTIN: {settings.gstin}</span>}
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      <QuotationPrintDocument
+        quotation={quotation}
+        settings={settings}
+        styleMode={styleMode}
+      />
     </div>
   );
 }

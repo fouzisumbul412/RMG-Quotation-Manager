@@ -19,13 +19,7 @@ import {
 import AppShell from '@/components/AppShell';
 import QuotationLetterheadView from '@/components/QuotationLetterheadView';
 import { Quotation } from '@/lib/types';
-import {
-  getQuotationById,
-  deleteQuotation,
-  updateQuotation,
-  saveQuotation,
-  generateNextQuotationNumber,
-} from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 import { calculateQuotationSummary, formatINR } from '@/lib/calculations';
 
 function QuotationDetailContent() {
@@ -36,17 +30,34 @@ function QuotationDetailContent() {
   const initialPreview = searchParams.get('preview') === 'true';
 
   const [quotation, setQuotation] = useState<Quotation | null>(null);
+  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'preview' | 'overview'>(
     initialPreview ? 'preview' : 'overview'
   );
+  const [previewReady, setPreviewReady] = useState(false);
+  const [printPending, setPrintPending] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeTab !== 'preview') setPreviewReady(false);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!printPending || !previewReady) return;
+    window.requestAnimationFrame(() => {
+      setPrintPending(false);
+      window.print();
+    });
+  }, [printPending, previewReady]);
 
   useEffect(() => {
     if (!id) return;
-    const found = getQuotationById(id);
-    if (found) {
-      setQuotation(found);
-    }
+    let active = true;
+    api.quotations.get(id).then((found) => { if (active) setQuotation(found); })
+      .catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Unable to load quotation.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [id]);
 
   const showToast = (msg: string) => {
@@ -54,41 +65,53 @@ function QuotationDetailContent() {
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  const handleStatusChange = (newStatus: Quotation['status']) => {
+  const handlePrint = () => {
+    if (activeTab !== 'preview') {
+      setPrintPending(true);
+      setActiveTab('preview');
+    } else if (previewReady) {
+      window.print();
+    } else {
+      setPrintPending(true);
+    }
+  };
+
+  const handleStatusChange = async (newStatus: Quotation['status']) => {
     if (!quotation) return;
-    const updated = updateQuotation(quotation.id, { status: newStatus });
-    if (updated) {
+    try {
+      const updated = await api.quotations.update(quotation.id, { status: newStatus });
       setQuotation(updated);
       showToast(`Status updated to ${newStatus}`);
-    }
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to update quotation status.'); }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!quotation) return;
     if (window.confirm(`Delete quotation "${quotation.quotationNumber}"?`)) {
-      if (deleteQuotation(quotation.id)) {
+      try {
+        await api.quotations.delete(quotation.id);
         router.push('/quotations');
-      }
+      } catch (e) { setError(e instanceof Error ? e.message : 'Unable to delete quotation.'); }
     }
   };
 
-  const handleDuplicate = () => {
+  const handleDuplicate = async () => {
     if (!quotation) return;
-    const newNumber = generateNextQuotationNumber();
-    const duplicated = saveQuotation({
-      ...quotation,
-      quotationNumber: `${newNumber}-COPY`,
-      date: new Date().toISOString().split('T')[0],
-      status: 'Draft',
-    });
-    router.push(`/quotations/${duplicated.id}`);
+    try {
+      const quotations = await api.quotations.list();
+      const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...quotationData } = quotation;
+      const now = new Date();
+      const number = `RMG/QT/${now.getFullYear().toString().slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}/${String(quotations.length + 1).padStart(2, '0')}`;
+      const duplicated = await api.quotations.create({ ...quotationData, quotationNumber: `${number}-COPY`, date: now.toISOString().split('T')[0], status: 'Draft' });
+      router.push(`/quotations/${duplicated.id}`);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to duplicate quotation.'); }
   };
 
   if (!quotation) {
     return (
       <div className="max-w-xl mx-auto py-16 text-center space-y-4">
-        <h2 className="text-base font-bold text-slate-900 dark:text-white">Quotation Not Found</h2>
-        <p className="text-xs text-slate-500">The requested quotation record does not exist.</p>
+        <h2 className="text-base font-bold text-slate-900 dark:text-white">{loading ? 'Loading Quotation' : 'Quotation Not Found'}</h2>
+        <p role={error ? 'alert' : undefined} className="text-xs text-slate-500">{error || (loading ? 'Loading quotation details...' : 'The requested quotation record does not exist.')}</p>
         <Link
           href="/quotations"
           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white"
@@ -111,6 +134,7 @@ function QuotationDetailContent() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
+      {error && <div role="alert" className="no-print rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
       {/* Toast */}
       {toastMsg && (
         <div className="no-print p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 dark:bg-blue-950/80 dark:border-blue-900 dark:text-blue-200 text-xs flex items-center justify-between">
@@ -183,14 +207,7 @@ function QuotationDetailContent() {
 
           <button
             type="button"
-            onClick={() => {
-              if (activeTab !== 'preview') {
-                setActiveTab('preview');
-                setTimeout(() => window.print(), 350);
-              } else {
-                window.print();
-              }
-            }}
+            onClick={handlePrint}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors"
             title="Print Quotation or Save as PDF"
           >
@@ -344,6 +361,7 @@ function QuotationDetailContent() {
         <QuotationLetterheadView
           quotation={quotation}
           onEdit={() => router.push(`/quotations/${quotation.id}/edit`)}
+          onReady={() => setPreviewReady(true)}
         />
       )}
     </div>

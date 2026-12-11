@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import AppShell from '@/components/AppShell';
 import { Customer } from '@/lib/types';
-import { getCustomerById, updateCustomer } from '@/lib/storage';
+import { api } from '@/lib/apiClient';
 
 export default function EditCustomerPage() {
   const params = useParams();
@@ -33,11 +33,13 @@ export default function EditCustomerPage() {
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
-    const found = getCustomerById(id);
-    if (found) {
+    let active = true;
+    api.customers.get(id).then((found) => {
+      if (!active) return;
       setCustomer(found);
       setFormData({
         companyName: found.companyName,
@@ -51,7 +53,8 @@ export default function EditCustomerPage() {
         pincode: found.pincode || '',
         gstin: found.gstin || '',
       });
-    }
+    }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Unable to load customer.'); });
+    return () => { active = false; };
   }, [id]);
 
   const validate = () => {
@@ -62,12 +65,13 @@ export default function EditCustomerPage() {
     return Object.keys(errs).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate() || !customer) return;
     setSubmitting(true);
 
-    updateCustomer(customer.id, {
+    try {
+    await api.customers.update(customer.id, {
       companyName: formData.companyName.trim(),
       contactPerson: formData.contactPerson.trim(),
       designation: formData.designation.trim(),
@@ -81,10 +85,14 @@ export default function EditCustomerPage() {
     });
 
     router.push(`/customers/${customer.id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to update customer.');
+      setSubmitting(false);
+    }
   };
 
   if (!customer) {
-    return <div className="p-8 text-xs text-slate-500">Loading customer...</div>;
+    return <div role={error ? 'alert' : undefined} className="p-8 text-xs text-slate-500">{error || 'Loading customer...'}</div>;
   }
 
   return (
