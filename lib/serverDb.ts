@@ -21,6 +21,21 @@ import { createSessionToken, verifySessionToken } from './sessionToken';
 type DbUser = Prisma.UserGetPayload<Record<string, never>>;
 type DbQuotation = Prisma.QuotationGetPayload<{ include: { items: true } }>;
 
+export class DuplicateProductCodeError extends Error {
+  constructor() {
+    super('This product code/SKU already exists. Please enter a unique code.');
+    this.name = 'DuplicateProductCodeError';
+  }
+}
+
+function isProductCodeConstraintError(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002' &&
+    (Array.isArray(error.meta?.target)
+      ? error.meta.target.includes('code')
+      : String(error.meta?.target || '').includes('code'));
+}
+
 function toUser(user: DbUser): User {
   return {
     id: user.id,
@@ -245,7 +260,21 @@ export async function createProductServer(
   data: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>,
   actor: User
 ): Promise<Product> {
-  const product = toProduct(await prisma.product.create({ data }));
+  const normalizedData = { ...data, code: data.code.trim().toUpperCase() };
+  const existing = await prisma.product.findFirst({
+    where: { code: { equals: normalizedData.code, mode: 'insensitive' } },
+    select: { id: true },
+  });
+  if (existing) throw new DuplicateProductCodeError();
+
+  let created: Prisma.ProductGetPayload<Record<string, never>>;
+  try {
+    created = await prisma.product.create({ data: normalizedData });
+  } catch (error) {
+    if (isProductCodeConstraintError(error)) throw new DuplicateProductCodeError();
+    throw error;
+  }
+  const product = toProduct(created);
   await recordServerAudit(
     actor,
     'CREATE',
@@ -270,7 +299,28 @@ export async function updateProductServer(
 ): Promise<Product | null> {
   const old = await prisma.product.findUnique({ where: { id } });
   if (!old) return null;
-  const updated = toProduct(await prisma.product.update({ where: { id }, data: updates }));
+  const normalizedUpdates = updates.code === undefined
+    ? updates
+    : { ...updates, code: updates.code.trim().toUpperCase() };
+  if (normalizedUpdates.code) {
+    const existing = await prisma.product.findFirst({
+      where: {
+        code: { equals: normalizedUpdates.code, mode: 'insensitive' },
+        id: { not: id },
+      },
+      select: { id: true },
+    });
+    if (existing) throw new DuplicateProductCodeError();
+  }
+
+  let updatedProduct: Prisma.ProductGetPayload<Record<string, never>>;
+  try {
+    updatedProduct = await prisma.product.update({ where: { id }, data: normalizedUpdates });
+  } catch (error) {
+    if (isProductCodeConstraintError(error)) throw new DuplicateProductCodeError();
+    throw error;
+  }
+  const updated = toProduct(updatedProduct);
   const diffs = computeFieldDiffs(old, updated, {
     name: 'Product Name',
     code: 'Product Code',

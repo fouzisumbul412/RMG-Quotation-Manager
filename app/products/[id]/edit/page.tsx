@@ -95,7 +95,12 @@ export default function EditProductPage() {
 
     router.push(`/products/${product.id}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to update product.');
+      const message = e instanceof Error ? e.message : 'Unable to update product.';
+      if (message.toLowerCase().includes('product code/sku already exists')) {
+        setErrors((current) => ({ ...current, code: message }));
+      } else {
+        setError(message);
+      }
       setSubmitting(false);
     }
   };
@@ -174,9 +179,15 @@ export default function EditProductPage() {
                   <input
                     type="text"
                     value={formData.code}
-                    onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                    className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+                    onChange={(e) => {
+                      setFormData({ ...formData, code: e.target.value });
+                      if (errors.code) setErrors({ ...errors, code: '' });
+                    }}
+                    className={`w-full px-3 py-2 text-xs font-mono rounded-lg border bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 ${
+                      errors.code ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'
+                    }`}
                   />
+                  {errors.code && <p role="alert" className="text-[11px] text-rose-500">{errors.code}</p>}
                 </div>
 
                 <div className="space-y-1.5">

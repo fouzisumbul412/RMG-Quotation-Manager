@@ -38,6 +38,12 @@ function QuotationDetailContent() {
   const [printPending, setPrintPending] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [permissions, setPermissions] = useState<Record<string, boolean>>({});
+
+  const canEdit = !!permissions['quotations:update'];
+  const canCreate = !!permissions['quotations:create'];
+  const canDelete = !!permissions['quotations:delete'];
+  const canExport = !!permissions['quotations:export'];
 
   useEffect(() => {
     if (activeTab !== 'preview') setPreviewReady(false);
@@ -54,7 +60,11 @@ function QuotationDetailContent() {
   useEffect(() => {
     if (!id) return;
     let active = true;
-    api.quotations.get(id).then((found) => { if (active) setQuotation(found); })
+    Promise.all([api.quotations.get(id), api.auth.me()]).then(([found, me]) => {
+      if (!active) return;
+      setQuotation(found);
+      setPermissions(me.permissions);
+    })
       .catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Unable to load quotation.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -205,7 +215,7 @@ function QuotationDetailContent() {
             </button>
           </div>
 
-          <button
+          {canExport && <button
             type="button"
             onClick={handlePrint}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors"
@@ -213,33 +223,33 @@ function QuotationDetailContent() {
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Print / PDF</span>
-          </button>
+          </button>}
 
-          <Link
+          {canEdit && <Link
             href={`/quotations/${quotation.id}/edit`}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition-colors"
           >
             <Edit2 className="w-3.5 h-3.5" />
             <span>Edit</span>
-          </Link>
+          </Link>}
 
-          <button
+          {canCreate && <button
             type="button"
             onClick={handleDuplicate}
             className="p-1.5 text-slate-500 hover:text-slate-900 dark:hover:text-white rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 transition-colors"
             title="Duplicate Quotation"
           >
             <Copy className="w-4 h-4" />
-          </button>
+          </button>}
 
-          <button
+          {canDelete && <button
             type="button"
             onClick={handleDelete}
             className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 transition-colors"
             title="Delete Quotation"
           >
             <Trash2 className="w-4 h-4" />
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -360,7 +370,7 @@ function QuotationDetailContent() {
       {activeTab === 'preview' && (
         <QuotationLetterheadView
           quotation={quotation}
-          onEdit={() => router.push(`/quotations/${quotation.id}/edit`)}
+          onEdit={canEdit ? () => router.push(`/quotations/${quotation.id}/edit`) : undefined}
           onReady={() => setPreviewReady(true)}
         />
       )}

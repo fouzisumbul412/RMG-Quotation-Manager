@@ -32,16 +32,26 @@ export default function ProductDetailPage() {
   const [loading, setLoading] = useState(true);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [permissions, setPermissions] = useState<Record<string, boolean>>({});
+
+  const canEdit = !!permissions['products:update'];
+  const canDelete = !!permissions['products:delete'];
+  const canCreateQuotation = !!permissions['quotations:create'];
 
   useEffect(() => {
     if (!id) return;
     let active = true;
-    Promise.all([api.products.get(id), api.quotations.list()]).then(([found, allQuotations]) => {
+    Promise.all([api.products.get(id), api.auth.me()]).then(async ([found, me]) => {
       if (!active) return;
       setProduct(found);
-      setAssociatedQuotations(allQuotations.filter((q) =>
-        q.items.some((item) => item.productId === id || item.productName === found.name)
-      ));
+      setPermissions(me.permissions);
+      if (me.permissions['quotations:read']) {
+        const allQuotations = await api.quotations.list();
+        if (!active) return;
+        setAssociatedQuotations(allQuotations.filter((q) =>
+          q.items.some((item) => item.productId === id || item.productName === found.name)
+        ));
+      }
     }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Unable to load product.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -103,27 +113,27 @@ export default function ProductDetailPage() {
       ]}
       actions={
         <div className="flex items-center gap-2">
-          <Link
+          {canCreateQuotation && <Link
             href={`/quotations/new?preselect=${product.id}`}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors"
           >
             <FilePlus2 className="w-3.5 h-3.5" />
             <span>Create Quotation</span>
-          </Link>
-          <Link
+          </Link>}
+          {canEdit && <Link
             href={`/products/${product.id}/edit`}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors"
           >
             <Edit2 className="w-3.5 h-3.5" />
             <span>Edit</span>
-          </Link>
-          <button
+          </Link>}
+          {canDelete && <button
             onClick={handleDelete}
             className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-transparent transition-colors"
             title="Delete Product"
           >
             <Trash2 className="w-4 h-4" />
-          </button>
+          </button>}
         </div>
       }
     >
@@ -155,7 +165,7 @@ export default function ProductDetailPage() {
             <div>
               <div className="flex items-center gap-3">
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white">{product.name}</h2>
-                <button
+                {canEdit ? <button
                   onClick={handleToggleStatus}
                   className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium transition-colors ${
                     product.isActive
@@ -175,7 +185,11 @@ export default function ProductDetailPage() {
                       <span>Inactive</span>
                     </>
                   )}
-                </button>
+                </button> : <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                  product.isActive
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                }`}>{product.isActive ? 'Active' : 'Inactive'}</span>}
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                 {product.description || 'No additional technical description provided.'}
@@ -239,7 +253,7 @@ export default function ProductDetailPage() {
         </div>
 
         {/* Associated Quotations Section */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+        {permissions['quotations:read'] && <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
@@ -256,7 +270,7 @@ export default function ProductDetailPage() {
 
           {associatedQuotations.length === 0 ? (
             <div className="text-center py-8 text-xs text-slate-400 border border-dashed rounded-lg border-slate-200 dark:border-slate-800">
-              No quotations currently reference this product. Click &quot;Create Quotation&quot; to include it in a new proposal.
+              No quotations currently reference this product.{canCreateQuotation ? ' Create a quotation to include it in a new proposal.' : ''}
             </div>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden text-xs">
@@ -293,7 +307,7 @@ export default function ProductDetailPage() {
               })}
             </div>
           )}
-        </div>
+        </div>}
       </div>
     </AppShell>
   );

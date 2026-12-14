@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getProductsServer, updateProductServer, deleteProductServer, getRequestActor, hasPermission } from '@/lib/serverDb';
+import { getProductsServer, updateProductServer, deleteProductServer, getRequestActor, hasPermission, DuplicateProductCodeError } from '@/lib/serverDb';
 
 export async function GET(
   req: NextRequest,
@@ -48,6 +48,9 @@ export async function PUT(
     }
     return NextResponse.json({ success: true, data: updated });
   } catch (err: any) {
+    if (err instanceof DuplicateProductCodeError) {
+      return NextResponse.json({ success: false, error: err.message }, { status: 409 });
+    }
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }

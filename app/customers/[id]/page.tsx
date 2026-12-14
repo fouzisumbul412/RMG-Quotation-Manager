@@ -29,17 +29,27 @@ export default function CustomerDetailPage() {
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [permissions, setPermissions] = useState<Record<string, boolean>>({});
+
+  const canEdit = !!permissions['customers:update'];
+  const canDelete = !!permissions['customers:delete'];
+  const canCreateQuotation = !!permissions['quotations:create'];
 
   useEffect(() => {
     if (!id) return;
     let active = true;
-    Promise.all([api.customers.get(id), api.quotations.list()]).then(([found, allQ]) => {
+    Promise.all([api.customers.get(id), api.auth.me()]).then(async ([found, me]) => {
       if (!active) return;
       setCustomer(found);
-      const matched = allQ.filter(
-        (q) => q.customerId === id || q.customerName.toLowerCase() === found.companyName.toLowerCase()
-      );
-      setQuotations(matched);
+      setPermissions(me.permissions);
+      if (me.permissions['quotations:read']) {
+        const allQ = await api.quotations.list();
+        if (!active) return;
+        const matched = allQ.filter(
+          (q) => q.customerId === id || q.customerName.toLowerCase() === found.companyName.toLowerCase()
+        );
+        setQuotations(matched);
+      }
     }).catch((e) => { if (active) setError(e instanceof Error ? e.message : 'Unable to load customer.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -76,27 +86,27 @@ export default function CustomerDetailPage() {
       ]}
       actions={
         <div className="flex items-center gap-2">
-          <Link
+          {canCreateQuotation && <Link
             href={`/quotations/new?customerId=${customer.id}`}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors"
           >
             <FilePlus2 className="w-3.5 h-3.5" />
             <span>Create Quotation</span>
-          </Link>
-          <Link
+          </Link>}
+          {canEdit && <Link
             href={`/customers/${customer.id}/edit`}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition-colors"
           >
             <Edit2 className="w-3.5 h-3.5" />
             <span>Edit</span>
-          </Link>
-          <button
+          </Link>}
+          {canDelete && <button
             onClick={handleDelete}
             className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
             title="Delete Customer"
           >
             <Trash2 className="w-4 h-4" />
-          </button>
+          </button>}
         </div>
       }
     >
@@ -146,17 +156,17 @@ export default function CustomerDetailPage() {
         </div>
 
         {/* Quotations For This Customer */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs space-y-4">
+        {permissions['quotations:read'] && <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               Quotations Sent to {customer.companyName} ({quotations.length})
             </h3>
-            <Link
+            {canCreateQuotation && <Link
               href={`/quotations/new?customerId=${customer.id}`}
               className="text-xs font-semibold text-blue-600 hover:underline"
             >
               + Create Quotation
-            </Link>
+            </Link>}
           </div>
 
           {quotations.length === 0 ? (
@@ -194,7 +204,7 @@ export default function CustomerDetailPage() {
               })}
             </div>
           )}
-        </div>
+        </div>}
       </div>
     </AppShell>
   );

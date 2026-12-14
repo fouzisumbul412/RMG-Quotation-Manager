@@ -34,6 +34,7 @@ export default function CustomersPage() {
   const canCreateQuote = !!permissions['quotations:create'];
 
   const loadData = async () => {
+    setLoading(true);
     try { setCustomers(await api.customers.list()); setError(null); }
     catch (e) { setError(e instanceof Error ? e.message : 'Unable to load customers.'); }
     finally { setLoading(false); }
@@ -87,20 +88,10 @@ export default function CustomersPage() {
             href="/customers/new"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors"
           >
-            {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
-            {loading && <div className="mb-4 text-xs text-slate-500">Loading customers...</div>}
             <Plus className="w-4 h-4" />
             <span>Add Customer</span>
           </Link>
-        ) : (
-          <div
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
-            title="Read-only mode active: Customer creation locked"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Customer (Locked)</span>
-          </div>
-        )
+        ) : null
       }
     >
       {toastMsg && (
@@ -111,6 +102,7 @@ export default function CustomersPage() {
           </button>
         </div>
       )}
+      {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
 
       {/* Search */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 mb-6 shadow-xs">
@@ -140,13 +132,17 @@ export default function CustomersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-              {filteredCustomers.length === 0 ? (
+              {loading ? (
+                <tr><td colSpan={5} className="px-4 py-12 text-center text-xs text-slate-500">Loading customers...</td></tr>
+              ) : error && customers.length === 0 ? (
+                <tr><td colSpan={5} className="px-4 py-12 text-center text-xs text-rose-600">Customers could not be loaded.</td></tr>
+              ) : filteredCustomers.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-12 text-center text-slate-400">
                     <Users className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
                     <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">No Customers Found</p>
                     <p className="text-xs text-slate-400 mt-1">Add your commercial packaging buyers.</p>
-                    <div className="mt-3">
+                    {canCreate && <div className="mt-3">
                       <Link
                         href="/customers/new"
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white"
@@ -154,7 +150,7 @@ export default function CustomersPage() {
                         <Plus className="w-3.5 h-3.5" />
                         <span>Add Customer</span>
                       </Link>
-                    </div>
+                    </div>}
                   </td>
                 </tr>
               ) : (

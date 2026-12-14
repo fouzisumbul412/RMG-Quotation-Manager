@@ -35,6 +35,7 @@ export default function UsersPage() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const canManageUsers = !!permissions['users:manage'];
+  const canManageRoles = !!permissions['roles:manage'];
 
   const loadData = async () => {
     try {
@@ -103,13 +104,13 @@ export default function UsersPage() {
       breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Users' }]}
       actions={
         <div className="flex items-center gap-2">
-          <Link
+          {canManageRoles && <Link
             href="/roles"
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition-colors"
           >
             <KeyRound className="w-4 h-4 text-amber-500" />
             <span>Role Permissions Matrix</span>
-          </Link>
+          </Link>}
 
           {canManageUsers && (
             <Link
@@ -190,7 +191,9 @@ export default function UsersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-              {filteredUsers.length === 0 ? (
+              {loading ? (
+                <tr><td colSpan={7} className="px-4 py-12 text-center text-xs text-slate-500">Loading users...</td></tr>
+              ) : filteredUsers.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center text-slate-400">
                     No users matching criteria.
@@ -260,20 +263,15 @@ export default function UsersPage() {
 
                       {/* Status */}
                       <td className="px-4 py-3.5 text-center">
-                        <button
+                        {canManageUsers && u.role !== 'super_admin' ? <button
                           type="button"
                           onClick={() => handleToggleStatus(u.id, u.name)}
-                          disabled={!canManageUsers || u.role === 'super_admin'}
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
                             u.isActive
                               ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                               : 'bg-slate-100 text-slate-600 dark:bg-slate-800'
-                          } ${!canManageUsers || u.role === 'super_admin' ? 'cursor-not-allowed opacity-90' : 'hover:opacity-80'}`}
-                          title={
-                            u.role === 'super_admin'
-                              ? 'Super Admin cannot be deactivated'
-                              : 'Click to toggle status'
-                          }
+                          } hover:opacity-80`}
+                          title="Click to toggle status"
                         >
                           {u.isActive ? (
                             <>
@@ -286,7 +284,13 @@ export default function UsersPage() {
                               <span>Inactive</span>
                             </>
                           )}
-                        </button>
+                        </button> : (
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                            u.isActive
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'bg-slate-100 text-slate-600 dark:bg-slate-800'
+                          }`}>{u.isActive ? 'Active' : 'Inactive'}</span>
+                        )}
                       </td>
 
                       {/* Actions */}

@@ -41,6 +41,7 @@ export default function ProductsPage() {
   const canDelete = !!permissions['products:delete'];
 
   const loadData = async () => {
+    setLoading(true);
     try { setProducts(await api.products.list()); setError(null); }
     catch (e) { setError(e instanceof Error ? e.message : 'Unable to load products.'); }
     finally { setLoading(false); }
@@ -139,20 +140,10 @@ export default function ProductsPage() {
             href="/products/new"
             className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors"
           >
-            {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
-            {loading && <div className="mb-4 text-xs text-slate-500">Loading products...</div>}
             <Plus className="w-4 h-4" />
             <span>Add Product</span>
           </Link>
-        ) : (
-          <div
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
-            title="Read-only mode active: Product creation locked"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Product (Locked)</span>
-          </div>
-        )
+        ) : null
       }
     >
       {/* Toast Alert */}
@@ -164,6 +155,7 @@ export default function ProductsPage() {
           </button>
         </div>
       )}
+      {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
 
       {/* Filter and Search Bar */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 mb-6 space-y-3">
@@ -273,7 +265,11 @@ export default function ProductsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-slate-700 dark:text-slate-300">
-              {filteredProducts.length === 0 ? (
+              {loading ? (
+                <tr><td colSpan={8} className="px-4 py-12 text-center text-xs text-slate-500">Loading products...</td></tr>
+              ) : error && products.length === 0 ? (
+                <tr><td colSpan={8} className="px-4 py-12 text-center text-xs text-rose-600">Products could not be loaded.</td></tr>
+              ) : filteredProducts.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-12 text-center">
                     <div className="max-w-xs mx-auto text-center space-y-2">
@@ -288,7 +284,7 @@ export default function ProductsPage() {
                           ? 'Try adjusting your search query or clear active filters.'
                           : 'Get started by creating your first flexible packaging product in the catalog.'}
                       </p>
-                      <div className="pt-2">
+                      {canCreate && <div className="pt-2">
                         <Link
                           href="/products/new"
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white"
@@ -296,7 +292,7 @@ export default function ProductsPage() {
                           <Plus className="w-3.5 h-3.5" />
                           <span>Add First Product</span>
                         </Link>
-                      </div>
+                      </div>}
                     </div>
                   </td>
                 </tr>
@@ -395,13 +391,13 @@ export default function ProductsPage() {
                     {/* Actions */}
                     <td className="px-4 py-3.5 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                        <Link
+                        {permissions['quotations:create'] && <Link
                           href={`/quotations/new?preselect=${product.id}`}
                           className="p-1.5 text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                           title="Add to New Quotation"
                         >
                           <FilePlus2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                        </Link>
+                        </Link>}
                         <Link
                           href={`/products/${product.id}`}
                           className="p-1.5 text-slate-500 hover:text-slate-900 dark:hover:text-white rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"

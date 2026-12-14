@@ -35,6 +35,7 @@ export default function QuotationsPage() {
   const canDelete = !!permissions['quotations:delete'];
 
   const loadData = async () => {
+    setLoading(true);
     try { setQuotations(await api.quotations.list()); setError(null); }
     catch (e) { setError(e instanceof Error ? e.message : 'Unable to load quotations.'); }
     finally { setLoading(false); }
@@ -108,20 +109,10 @@ export default function QuotationsPage() {
             href="/quotations/new"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-colors"
           >
-            {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
-            {loading && <div className="mb-4 text-xs text-slate-500">Loading quotations...</div>}
             <Plus className="w-4 h-4" />
             <span>Create Quotation</span>
           </Link>
-        ) : (
-          <div
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
-            title="Read-only mode active: Quotation creation locked"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create (Locked)</span>
-          </div>
-        )
+        ) : null
       }
     >
       {toastMsg && (
@@ -132,6 +123,7 @@ export default function QuotationsPage() {
           </button>
         </div>
       )}
+      {error && <div role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
 
       {/* Filter and Search */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 mb-6 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs">
@@ -177,13 +169,17 @@ export default function QuotationsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-              {filteredQuotations.length === 0 ? (
+              {loading ? (
+                <tr><td colSpan={8} className="px-4 py-12 text-center text-xs text-slate-500">Loading quotations...</td></tr>
+              ) : error && quotations.length === 0 ? (
+                <tr><td colSpan={8} className="px-4 py-12 text-center text-xs text-rose-600">Quotations could not be loaded.</td></tr>
+              ) : filteredQuotations.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-12 text-center text-slate-400">
                     <FileText className="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
                     <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">No Quotations Found</p>
                     <p className="text-xs text-slate-400 mt-1">Start by creating a new commercial quotation.</p>
-                    <div className="mt-3">
+                    {canCreate && <div className="mt-3">
                       <Link
                         href="/quotations/new"
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white"
@@ -191,7 +187,7 @@ export default function QuotationsPage() {
                         <Plus className="w-3.5 h-3.5" />
                         <span>Create Quotation</span>
                       </Link>
-                    </div>
+                    </div>}
                   </td>
                 </tr>
               ) : (
@@ -266,13 +262,13 @@ export default function QuotationsPage() {
                       {/* Actions */}
                       <td className="px-4 py-3.5 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                          <Link
+                          {permissions['quotations:export'] && <Link
                             href={`/quotations/${q.id}?preview=true`}
                             className="p-1.5 text-slate-500 hover:text-blue-600 rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                             title="View Letterhead PDF"
                           >
                             <Printer className="w-3.5 h-3.5" />
-                          </Link>
+                          </Link>}
                           <Link
                             href={`/quotations/${q.id}`}
                             className="p-1.5 text-slate-500 hover:text-slate-900 dark:hover:text-white rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"

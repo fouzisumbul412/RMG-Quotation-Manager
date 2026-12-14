@@ -84,7 +84,12 @@ function NewProductForm() {
       router.push('/products');
     }
     } catch (e) {
-      setApiError(e instanceof Error ? e.message : 'Unable to save product.');
+      const message = e instanceof Error ? e.message : 'Unable to save product.';
+      if (message.toLowerCase().includes('product code/sku already exists')) {
+        setErrors((current) => ({ ...current, code: message }));
+      } else {
+        setApiError(message);
+      }
       setSubmitting(false);
     }
   };
@@ -172,10 +177,17 @@ function NewProductForm() {
                   type="text"
                   placeholder="e.g. RMG001"
                   value={formData.code}
-                  onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                  className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+                  onChange={(e) => {
+                    setFormData({ ...formData, code: e.target.value });
+                    if (errors.code) setErrors({ ...errors, code: '' });
+                  }}
+                  className={`w-full px-3 py-2 text-xs font-mono rounded-lg border bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 ${
+                    errors.code ? 'border-rose-500' : 'border-slate-200 dark:border-slate-700'
+                  }`}
                 />
-                <p className="text-[11px] text-slate-400">Unique internal material code.</p>
+                {errors.code
+                  ? <p role="alert" className="text-[11px] text-rose-500">{errors.code}</p>
+                  : <p className="text-[11px] text-slate-400">Unique internal material code.</p>}
               </div>
 
               {/* Status */}
