@@ -67,7 +67,7 @@ export default function CompanyProfilePage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-1 gap-6">
           {/* Left Column: Entity Information */}
           <div className="lg:col-span-7 space-y-6">
             <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-6 shadow-xs space-y-5">
@@ -243,7 +243,7 @@ export default function CompanyProfilePage() {
           </div>
 
           {/* Right Column: Pre-printed Letterhead Preview */}
-          <div className="lg:col-span-5 space-y-4">
+          {/* <div className="lg:col-span-5 space-y-4">
             <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
@@ -268,7 +268,7 @@ export default function CompanyProfilePage() {
                 This authentic RMG Flexipack letterhead background is used for printing quotations and generating commercial PDFs.
               </p>
             </div>
-          </div>
+          </div> */}
         </div>
       </div>
     </AppShell>
